@@ -172,7 +172,10 @@ export function render(ctx, w, W, H, dpr, opts) {
   // fighters (smaller first so big ones draw over)
   const list = w.fighters.filter((f) => f.alive && inView(f.x, f.y, 260)).sort((a, b) => a.mass - b.mass);
   for (const f of list) drawFighter(ctx, w, f, opts);
-  for (const f of list) drawLabel(ctx, w, f, z, opts);
+  // bars first, then names on top of every bar; the player's name last of all
+  for (const f of list) drawLabel(ctx, w, f, z, opts, 'bar');
+  for (const f of list) if (!f.isPlayer) drawLabel(ctx, w, f, z, opts, 'name');
+  for (const f of list) if (f.isPlayer) drawLabel(ctx, w, f, z, opts, 'name');
 
   // particles
   for (const q of fx.parts) {
@@ -360,18 +363,21 @@ function drawWeapon(ctx, Wp, a, r, reach) {
   ctx.restore();
 }
 
-function drawLabel(ctx, w, f, z, opts) {
+function drawLabel(ctx, w, f, z, opts, part) {
   if (f.state === 'fall') return;
   const S = statsFor(f.mass), r = S.r;
   const fs = Math.min(20 / z, Math.max(11 / z, r * 0.45));
+  if (part === 'name') {
   ctx.font = `700 ${fs}px system-ui, sans-serif`;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   const y = f.y + r + fs * 1.0;
-  ctx.lineWidth = 3 / z; ctx.strokeStyle = 'rgba(0,0,0,0.6)';
+  ctx.lineWidth = 4 / z; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.lineJoin = 'round';
   const label = (opts.crown === f.id ? '♛ ' : '') + f.name;
   ctx.strokeText(label, f.x, y);
   ctx.fillStyle = f.isPlayer ? '#ffe9a8' : '#e8e2ee';
   ctx.fillText(label, f.x, y);
+    return;
+  }
   const frac = f.hp / S.maxHp;
   if (frac < 0.999 || f.isPlayer) {
     const bw = Math.max(40, r * 2), bh = Math.max(4 / z, r * 0.14), by = f.y - r - bh * 3;
