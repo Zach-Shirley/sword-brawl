@@ -205,3 +205,10 @@ test('Easy Moat: a stumble off the lip is caught, a hard knock is not', async ()
   assert.equal(run(0), false);
   assert.equal(run(900), true);
 });
+
+test('outside Team Brawl nobody has a team (no rings, no ally rules)', () => {
+  for (const mode of ['brawl', 'koth']) {
+    const w = createWorld({ seed: 2, mode });
+    assert.ok(w.fighters.every((f) => f.team === -1), mode);
+  }
+});

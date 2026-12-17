@@ -84,7 +84,7 @@ export function render(ctx, w, W, H, dpr, opts) {
     ctx.beginPath(); ctx.arc(0, 0, 150, 0, TAU); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(-90, -90); ctx.lineTo(90, 90); ctx.moveTo(90, -90); ctx.lineTo(-90, 90); ctx.stroke();
   }
-  if (w.moat) drawMoat(ctx, w.moat, w.t);
+  if (w.moat) drawMoat(ctx, w.moat, w.t, z);
   if (w.koth) drawHill(ctx, w);
   // edge sectors
   const sw = TAU / SECTORS;
@@ -421,7 +421,7 @@ function drawLabel(ctx, w, f, z, opts, part) {
   }
 }
 
-function drawMoat(ctx, m, t) {
+function drawMoat(ctx, m, t, z = 1) {
   ctx.fillStyle = '#07060b';
   ctx.beginPath(); ctx.arc(0, 0, m.r1, 0, TAU); ctx.arc(0, 0, m.r0, 0, TAU, true); ctx.fill('evenodd');
   ctx.strokeStyle = 'rgba(255,120,60,0.4)'; ctx.lineWidth = 6;
@@ -435,13 +435,15 @@ function drawMoat(ctx, m, t) {
     ctx.strokeStyle = '#7a6248'; ctx.lineWidth = 7; ctx.beginPath();
     ctx.moveTo(m.r0 - 14, -m.bw); ctx.lineTo(m.r1 + 14, -m.bw); ctx.moveTo(m.r0 - 14, m.bw); ctx.lineTo(m.r1 + 14, m.bw); ctx.stroke();
     // markers: lantern posts at each end and faint chevrons on the approach, so bridges read from afar
-    const glow = 0.55 + 0.25 * Math.sin(t * 3);
+    // sizes have a floor in screen pixels so the lanterns stay readable when zoomed far out
+    const glow = 0.7 + 0.25 * Math.sin(t * 3), px = 1 / z;
+    const gR = Math.max(46, 26 * px), pR = Math.max(13, 7 * px), cR = Math.max(8, 4.5 * px);
     for (const x of [m.r0 - 14, m.r1 + 14]) for (const y of [-m.bw, m.bw]) {
-      ctx.fillStyle = `rgba(255,190,90,${glow * 0.25})`; ctx.beginPath(); ctx.arc(x, y, 34, 0, TAU); ctx.fill();
-      ctx.fillStyle = '#3a2a1c'; ctx.beginPath(); ctx.arc(x, y, 13, 0, TAU); ctx.fill();
-      ctx.fillStyle = `rgba(255,205,110,${glow})`; ctx.beginPath(); ctx.arc(x, y, 7, 0, TAU); ctx.fill();
+      ctx.fillStyle = `rgba(255,190,90,${glow * 0.32})`; ctx.beginPath(); ctx.arc(x, y, gR, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#3a2a1c'; ctx.beginPath(); ctx.arc(x, y, pR, 0, TAU); ctx.fill();
+      ctx.fillStyle = `rgba(255,215,130,${Math.min(1, glow + 0.1)})`; ctx.beginPath(); ctx.arc(x, y, cR, 0, TAU); ctx.fill();
     }
-    ctx.strokeStyle = 'rgba(255,205,110,0.22)'; ctx.lineWidth = 10; ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(255,205,110,0.3)'; ctx.lineWidth = Math.max(10, 3 * px); ctx.lineJoin = 'round';
     ctx.beginPath();
     for (const [x0, dir] of [[m.r0 - 70, 1], [m.r0 - 150, 1], [m.r1 + 70, -1], [m.r1 + 150, -1]]) {
       ctx.moveTo(x0 - dir * 22, -40); ctx.lineTo(x0 + dir * 10, 0); ctx.lineTo(x0 - dir * 22, 40);

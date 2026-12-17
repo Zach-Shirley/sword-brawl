@@ -131,10 +131,10 @@ export function createWorld({ twist = 'none', layout = 'classic', diff = 'normal
       }
     }
   }
-  if (mode === 'team') w.team = { score: [0, 0], over: false, winner: -1, target: TEAM.target[diff] || 40 };
+  if (mode === 'team') w.team = { score: [0, 0], over: false, winner: -1, target: TEAM.target[diff] || 40, coord: [true, true] };
   if (mode === 'koth') { w.koth = { hill: null, next: null, moveT: HILL.move, over: false, king: 0, count: 0 }; w.koth.hill = pickHill(w, null, true); }
   for (let i = 0; i < Math.round(D.orbs * w.mod.orbs); i++) spawnOrb(w);
-  if (!noPlayer) w.player = addFighter(w, { name: playerName, isPlayer: true, weapon, outfit, team: 0 });
+  if (!noPlayer) w.player = addFighter(w, { name: playerName, isPlayer: true, weapon, outfit, team: w.team ? 0 : -1 });
   // teams: equal sides, the player counts for Blue
   const nb = w.team && !noPlayer ? D.bots - 1 : D.bots;
   for (let i = 0; i < nb; i++) {
@@ -583,6 +583,8 @@ function botThink(w, f, dt) {
   const hc = w.koth ? (w.koth.next && sk.edge > 0.8 ? w.koth.next : w.koth.hill) : null;
   const toHill = hc ? Math.hypot(hc.x - f.x, hc.y - f.y) : 0;
   const range = b.mood === 'hunt' ? 520 : b.mood === 'hill' ? (toHill < hc.r + 300 ? 600 : 140 + S.reach) : 150 + S.reach;
+  // team play: skilled bots coordinate more often (decisions only, never stats)
+  const coord = !!w.team && w.team.coord[f.team] && rand() < 0.35 + sk.spacing * 0.6;
   // choose target
   let tgt = null, best = -1e9;
   for (const e of w.fighters) {
@@ -596,15 +598,42 @@ function botThink(w, f, dt) {
     if (ratio < 0.15 && dist > S.reach + 60) sc -= 500; // giants don't chase specks across the map
     if (e.grace > 0 || e.rs.time < 0) sc -= 300;
     if (e.id === b.target) sc += 120;
+    if (coord && w.team.focus !== false) {
+      // focus: pile onto foes a teammate is already hurting, the more wounded the better
+      const hurt = 1 - e.hp / statsFor(e.mass).maxHp;
+      const mateHit = e.lastHitBy && w.t - e.lastHitT < 1.5 && w.fighters.some((m) => m.id === e.lastHitBy && ally(m, f));
+      if (dist < S.reach + 260) sc += (mateHit ? 140 : 0) + hurt * 160 * sk.aggr; // only foes already close: no chasing
+    }
     if (b.mood === 'hill') { const eh = Math.hypot(e.x - hc.x, e.y - hc.y); if (eh < hc.r + 60) sc += 250; else if (toHill < hc.r + 300) sc -= 300; }
     if (w.moat && ((Math.hypot(e.x, e.y) < w.moat.r0) !== (Math.hypot(f.x, f.y) < w.moat.r0)) && dist > 300) sc -= 400;
     if (sc > best) { best = sc; tgt = e; }
   }
   const lowHp = f.hp < S.maxHp * 0.3;
   if (tgt && lowHp && tgt.mass > f.mass * 0.7 && rand() > sk.aggr * 0.5) tgt = null; // retreat
+  // regroup: outnumbered nearby, fall back toward the nearest teammates unless the foe is open to a punish
+  let regroup = null;
+  if (coord && w.team.regroup !== false && sk.spacing >= 0.6) { // only bots that defend well can afford to back off
+    let mates = 1, foes = 0, cx = 0, cy = 0, cn = 0;
+    for (const e of w.fighters) {
+      if (e === f || !e.alive || e.state === 'fall') continue;
+      const d = Math.hypot(e.x - f.x, e.y - f.y);
+      if (ally(e, f)) { if (d < 450) mates++; else if (d < 1100) { cx += e.x; cy += e.y; cn++; } }
+      else if (d < 450 && e.mass > f.mass * 0.4) foes++;
+    }
+    if (foes > mates && cn > 0) {
+      const punishable = tgt && (tgt.state === 'recover' || tgt.state === 'stun');
+      if (!punishable) { regroup = [cx / cn, cy / cn]; tgt = null; }
+    }
+  }
   b.target = tgt ? tgt.id : 0;
 
   let gx = 0, gy = 0;
+  if (regroup) {
+    const [tx, ty] = via(w, f, regroup[0], regroup[1]);
+    gx = tx - f.x; gy = ty - f.y; const l = Math.hypot(gx, gy) || 1; gx /= l; gy /= l;
+    inp.aim = Math.atan2(gy, gx);
+    b.mx = gx; b.my = gy; applyAvoid(w, f, S); return;
+  }
   if (tgt) {
     const TS = statsFor(tgt.mass);
     const dx = tgt.x - f.x, dy = tgt.y - f.y, dist = Math.hypot(dx, dy) || 1;
