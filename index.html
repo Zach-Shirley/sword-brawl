@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#120d16">
+<meta name="description" content="Sword Brawl.io: a melee arena. Wind up, parry, roll, and knock rivals off the crumbling edge.">
+<title>Sword Brawl.io</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud" class="hidden">
+  <canvas id="minimap" width="110" height="110"></canvas>
+  <div id="topbtns">
+    <button id="pauseBtn" class="iconbtn" aria-label="Pause">❚❚</button>
+    <button id="muteBtn" class="iconbtn" aria-label="Mute">🔊</button>
+  </div>
+  <ol id="board"></ol>
+  <div id="bottom">
+    <div id="cds"><span id="cdParry" class="cd">PARRY</span><span id="cdRoll" class="cd">ROLL</span><span id="ripo" class="cd gold hidden">RIPOSTE!</span></div>
+    <div id="hpbar"><div id="hpfill"></div><span id="hptext"></span></div>
+    <div id="stats"><span id="might">10</span> might · <span id="kos">0</span> KO · #<span id="rank">-</span></div>
+  </div>
+  <div id="hint" class="hidden"></div>
+  <div id="touch" class="hidden">
+    <div id="stick"><div id="knob"></div></div>
+    <button id="tRoll" class="tbtn">ROLL</button>
+    <button id="tParry" class="tbtn">PARRY</button>
+    <button id="tSwing" class="tbtn big">SWING</button>
+  </div>
+</div>
+
+<div id="menu" class="screen">
+  <div class="panel">
+    <h1>SWORD BRAWL<span>.io</span></h1>
+    <p class="tag">Wind up. Parry. Roll. Knock them off the crumbling edge.</p>
+    <input id="nameIn" maxlength="14" placeholder="Your name" autocomplete="off" spellcheck="false">
+    <div class="seg" id="diffSeg">
+      <button data-d="easy">Easy<small>20 bots</small></button>
+      <button data-d="normal">Normal<small>28 bots</small></button>
+      <button data-d="hard">Hard<small>36 bots</small></button>
+    </div>
+    <button id="playBtn" class="primary">FIGHT</button>
+    <div class="row">
+      <button id="armoryBtn">Armory</button>
+      <button id="featsBtn">Feats <span id="featCount"></span></button>
+      <button id="helpBtn">How to play</button>
+    </div>
+    <div class="row small">
+      <label><input type="checkbox" id="shakeChk"> Screen shake</label>
+      <label><input type="checkbox" id="soundChk"> Sound</label>
+    </div>
+    <p id="bestLine" class="muted"></p>
+  </div>
+</div>
+
+<div id="armory" class="screen hidden">
+  <div class="panel wide">
+    <h2>Armory</h2>
+    <p class="muted">Looks only: every weapon and outfit fights exactly the same.</p>
+    <canvas id="preview" width="200" height="200"></canvas>
+    <div class="seg" id="armTabs"><button data-t="weapons" class="on">Weapons</button><button data-t="outfits">Outfits</button></div>
+    <div id="armGrid" class="grid"></div>
+    <button class="back primary">Done</button>
+  </div>
+</div>
+
+<div id="feats" class="screen hidden">
+  <div class="panel wide">
+    <h2>Feats</h2>
+    <div id="featList" class="list"></div>
+    <button class="back primary">Done</button>
+  </div>
+</div>
+
+<div id="help" class="screen hidden">
+  <div class="panel wide">
+    <h2>How to play</h2>
+    <ul class="help">
+      <li><b>Swing</b> — click / J (desktop) or SWING (touch). A swing has a wind-up, so time it.</li>
+      <li><b>Parry</b> — right-click / K / Shift, or PARRY. Catch a swing in the blue window to stagger the attacker; your next swing is a fast, double-damage <b>riposte</b>.</li>
+      <li><b>Roll</b> — Space / L, or ROLL. Brief invulnerability; dodge through a swing.</li>
+      <li><b>Move</b> — WASD or arrows, aim with the mouse. On touch, drag the left side; swings aim at the nearest foe.</li>
+      <li>A <span style="color:#ff6b6b">red wedge</span> means a foe is winding up at you.</li>
+      <li>Collect orbs and knock foes out to gain <b>might</b>: more reach and health, but slower swings.</li>
+      <li>The <b>edge crumbles</b>: glowing sectors fall away. Knock a foe off for a <b>ring-out</b>, worth more might. Spikes pop up on the dark pads.</li>
+      <li>P / Esc pauses. Feats unlock looks in the Armory.</li>
+    </ul>
+    <button class="back primary">Got it</button>
+  </div>
+</div>
+
+<div id="pause" class="screen hidden">
+  <div class="panel">
+    <h2>Paused</h2>
+    <button id="resumeBtn" class="primary">Resume</button>
+    <div class="row small">
+      <label><input type="checkbox" id="shakeChk2"> Screen shake</label>
+      <label><input type="checkbox" id="soundChk2"> Sound</label>
+    </div>
+    <button id="quitBtn">Quit to menu</button>
+  </div>
+</div>
+
+<div id="dead" class="screen hidden">
+  <div class="panel">
+    <h2 id="deadTitle">Knocked out</h2>
+    <p id="deadBy" class="muted"></p>
+    <div id="deadStats" class="statgrid"></div>
+    <div id="deadFeats"></div>
+    <button id="againBtn" class="primary">FIGHT AGAIN <small>(Enter)</small></button>
+    <button id="menuBtn">Menu</button>
+  </div>
+</div>
+
+<div id="toasts"></div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

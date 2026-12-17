@@ -1,0 +1,51 @@
+// Cosmetics (looks only) and achievements.
+export const WEAPONS = {
+  sword: { name: 'Iron Sword', blade: '#d9dee6', edge: '#ffffff', hilt: '#6b4a2b', style: 'sword' },
+  cleaver: { name: 'Cleaver', blade: '#b9c1c9', edge: '#eef2f5', hilt: '#3c2b1d', style: 'cleaver', ach: 'firstblood' },
+  katana: { name: 'Moon Katana', blade: '#e8f0ff', edge: '#ffffff', hilt: '#20202a', style: 'katana', ach: 'riposte' },
+  frost: { name: 'Frost Edge', blade: '#9fe3ff', edge: '#e9fbff', hilt: '#2b4f7a', style: 'sword', glow: '#7fd8ff', ach: 'steelwall' },
+  axe: { name: 'Great Axe', blade: '#a8adb3', edge: '#e1e4e8', hilt: '#5a3a1e', style: 'axe', ach: 'heavy' },
+  hammer: { name: 'Ram Hammer', blade: '#8a8f96', edge: '#c8ccd1', hilt: '#4a3018', style: 'hammer', ach: 'ringout' },
+  bone: { name: 'Bone Club', blade: '#e8dcc0', edge: '#fff6e0', hilt: '#9c8a68', style: 'club', ach: 'spiked' },
+  crystal: { name: 'Crystal Blade', blade: '#c9a6ff', edge: '#f3e9ff', hilt: '#3d2a66', style: 'sword', glow: '#b98cff', ach: 'parrymaster' },
+  flame: { name: 'Ember Brand', blade: '#ff9a3c', edge: '#ffe2a8', hilt: '#3a1a10', style: 'sword', glow: '#ff6a1f', ach: 'titan' },
+  gold: { name: 'Crown Sabre', blade: '#ffd45a', edge: '#fff3c4', hilt: '#7a3b12', style: 'katana', glow: '#ffcf40', ach: 'champion' },
+};
+export const OUTFITS = {
+  recruit: { name: 'Recruit', body: '#7d8a99', trim: '#4b5563', helm: 'round', plume: null },
+  crimson: { name: 'Crimson Guard', body: '#b3262e', trim: '#5c0f14', helm: 'crest', plume: '#ffcf5a', ach: 'tendown' },
+  forest: { name: 'Forest Ranger', body: '#3f7a3a', trim: '#1f3d1c', helm: 'hood', plume: null, ach: 'survivor' },
+  frostO: { name: 'Frost Warden', body: '#8fc7e8', trim: '#3a6d8f', helm: 'round', plume: '#ffffff', ach: 'parry1' },
+  shadow: { name: 'Shadow', body: '#2a2833', trim: '#0d0c12', helm: 'hood', plume: '#8f5cff', ach: 'untouchable' },
+  ember: { name: 'Ember', body: '#e0662a', trim: '#7a2a0b', helm: 'horns', plume: null, ach: 'combo' },
+  royal: { name: 'Royal', body: '#4a3bb0', trim: '#ffd45a', helm: 'crown', plume: null, ach: 'hardtop' },
+  gilded: { name: 'Gilded', body: '#d7a937', trim: '#7a5512', helm: 'crest', plume: '#b3262e', ach: 'giant' },
+  boneO: { name: 'Bone Knight', body: '#e6ddc8', trim: '#6e6450', helm: 'horns', plume: null, ach: 'edgedancer' },
+  veteran: { name: 'Veteran', body: '#6b5844', trim: '#2e241a', helm: 'crest', plume: '#9aa3ad', ach: 'veteran' },
+  sun: { name: 'Sunbearer', body: '#f2c94c', trim: '#c0392b', helm: 'round', plume: '#ff7a3c', ach: 'collector' },
+  storm: { name: 'Stormcaller', body: '#3d5a80', trim: '#98c1d9', helm: 'horns', plume: '#e0fbfc', ach: 'heavy2' },
+};
+
+// check(rs, ctx) -> true when earned. ctx: { totals, diff, rank, mass }
+export const ACHIEVEMENTS = [
+  { id: 'firstblood', name: 'First Blood', desc: 'Knock out a foe.', check: (r) => r.kos >= 1 },
+  { id: 'parry1', name: 'Steel Answer', desc: 'Parry an attack.', check: (r) => r.parries >= 1 },
+  { id: 'steelwall', name: 'Steel Wall', desc: 'Parry 5 attacks in one life.', check: (r) => r.parries >= 5 },
+  { id: 'riposte', name: 'Riposte', desc: 'Knock out a foe with a riposte strike.', check: (r) => r.riposteKos >= 1 },
+  { id: 'ringout', name: 'Ring-Out', desc: 'Knock a foe off the edge.', check: (r) => r.ringouts >= 1 },
+  { id: 'spiked', name: 'Pinned', desc: 'A foe you hit dies on the spikes.', check: (r) => r.spikeKos >= 1 },
+  { id: 'untouchable', name: 'Untouchable', desc: 'Roll through 10 attacks in one life.', check: (r) => r.dodges >= 10 },
+  { id: 'tendown', name: 'Ten Down', desc: '10 knockouts in one life.', check: (r) => r.kos >= 10 },
+  { id: 'heavy', name: 'Heavyweight', desc: 'Reach 500 might.', check: (r) => r.maxMass >= 500 },
+  { id: 'heavy2', name: 'Colossus', desc: 'Reach 1000 might.', check: (r) => r.maxMass >= 1000 },
+  { id: 'titan', name: 'Titan', desc: 'Reach 2000 might.', check: (r) => r.maxMass >= 2000 },
+  { id: 'champion', name: 'Champion', desc: 'Top the leaderboard.', check: (r) => r.bestRank <= 1 },
+  { id: 'giant', name: 'Giant Slayer', desc: 'Knock out a foe with 3x your might.', check: (r) => r.giantKo },
+  { id: 'parrymaster', name: 'Parry Master', desc: 'Parry 15 attacks in one life.', check: (r) => r.parries >= 15 },
+  { id: 'survivor', name: 'Survivor', desc: 'Stay alive for 5 minutes.', check: (r) => r.time >= 300 },
+  { id: 'hardtop', name: 'Hard Fought', desc: 'Reach the top 3 on Hard.', check: (r, c) => c.diff === 'hard' && r.bestRank <= 3 },
+  { id: 'combo', name: 'Whirlwind', desc: '3 knockouts within 10 seconds.', check: (r) => { const k = r.koTimes; for (let i = 2; i < k.length; i++) if (k[i] - k[i - 2] <= 10) return true; return false; } },
+  { id: 'edgedancer', name: 'Edge Dancer', desc: '3 ring-outs in one life.', check: (r) => r.ringouts >= 3 },
+  { id: 'veteran', name: 'Veteran', desc: 'Play 25 lives.', check: (r, c) => c.totals.lives >= 25 },
+  { id: 'collector', name: 'Collector', desc: 'Collect 2,000 orbs in total.', check: (r, c) => c.totals.orbs + r.orbs >= 2000 },
+];

@@ -1,0 +1,1 @@
+{ "name": "sword-brawl", "private": true, "type": "module", "scripts": { "test": "node --test" } }

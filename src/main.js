@@ -1,0 +1,470 @@
+import { createWorld, stepWorld, respawnPlayer, statsFor, leaderboard, DT, TAU, angDiff, DIFFS } from './game.js';
+import { render, drawMinimap, fx, spawnParts, floatText, updateFx, cam, drawFighterPublic } from './render.js';
+import { WEAPONS, OUTFITS, ACHIEVEMENTS } from './data.js';
+import { initAudio, setMuted, sfx, audio } from './audio.js';
+
+const ID = 'sword-brawl';
+const KEY = ID + '.save';
+const $ = (id) => document.getElementById(id);
+
+// ---------- save ----------
+const DEFAULT_SAVE = { v: 1, name: '', diff: 'normal', shake: true, muted: false, weapon: 'sword', outfit: 'recruit', ach: {}, totals: { lives: 0, orbs: 0, kos: 0, ringouts: 0, parries: 0 }, best: {}, seenHelp: false };
+function loadSave() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
+    if (raw && typeof raw === 'object') return { ...DEFAULT_SAVE, ...raw, totals: { ...DEFAULT_SAVE.totals, ...(raw.totals || {}) }, ach: { ...(raw.ach || {}) }, best: { ...(raw.best || {}) } };
+  } catch (e) { /* ignore */ }
+  return structuredClone(DEFAULT_SAVE);
+}
+const save = loadSave();
+function persist() { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) { /* ignore */ } }
+if (!WEAPONS[save.weapon]) save.weapon = 'sword';
+if (!OUTFITS[save.outfit]) save.outfit = 'recruit';
+const unlocked = (item) => !item.ach || !!save.ach[item.ach];
+setMuted(save.muted);
+
+// ---------- canvas ----------
+const canvas = $('game'), ctx = canvas.getContext('2d');
+let W = 0, H = 0, dpr = 1;
+function resize() {
+  dpr = Math.min(2, window.devicePixelRatio || 1);
+  W = window.innerWidth; H = window.innerHeight;
+  canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+}
+window.addEventListener('resize', resize); resize();
+const mm = $('minimap'), mctx = mm.getContext('2d');
+
+// ---------- state ----------
+const COSMETICS = { weapons: Object.keys(WEAPONS), outfits: Object.keys(OUTFITS) };
+let world = createWorld({ diff: save.diff, seed: (Math.random() * 1e9) | 0, noPlayer: true, cosmetics: COSMETICS });
+let mode = 'menu'; // menu | play | pause | dead
+let hitstop = 0, acc = 0, lastT = performance.now();
+let spectate = null, achTimer = 0, newFeats = [];
+const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+if (isTouch) document.body.classList.add('touch');
+window.__sb = { get world() { return world; }, get mode() { return mode; }, save, fx, cam };
+
+function startGame(fresh) {
+  initAudio();
+  save.name = ($('nameIn').value || '').trim().slice(0, 14);
+  persist();
+  if (fresh || !world.player || world.diff !== save.diff) {
+    world = createWorld({ diff: save.diff, seed: (Math.random() * 1e9) | 0, playerName: save.name || 'You', weapon: save.weapon, outfit: save.outfit, cosmetics: COSMETICS });
+  } else {
+    world.player.weapon = save.weapon; world.player.outfit = save.outfit; world.player.name = save.name || 'You';
+    respawnPlayer(world);
+  }
+  cam.x = world.player.x; cam.y = world.player.y;
+  newFeats = [];
+  mode = 'play';
+  showScreen(null);
+  $('hud').classList.remove('hidden');
+  $('touch').classList.toggle('hidden', !isTouch);
+  showHint();
+}
+
+function showScreen(id) {
+  for (const s of ['menu', 'armory', 'feats', 'help', 'pause', 'dead']) $(s).classList.toggle('hidden', s !== id);
+}
+
+// ---------- first-minute hint ----------
+let hintT = 0, hintStage = 0;
+function showHint() {
+  const h = $('hint');
+  if (save.totals.lives >= 3) { h.classList.add('hidden'); return; }
+  hintStage = 0; hintT = 0;
+  h.innerHTML = isTouch
+    ? '<b>Drag left side</b> to move · <b>SWING</b> attacks the nearest foe<br><b>PARRY</b> a red wedge · <b>ROLL</b> to dodge'
+    : '<b>WASD</b> move · <b>Click</b> swing · <b>Right-click</b> parry · <b>Space</b> roll';
+  h.classList.remove('hidden'); h.style.opacity = 1;
+}
+function tickHint(dt) {
+  const h = $('hint');
+  if (h.classList.contains('hidden')) return;
+  hintT += dt;
+  if (hintStage === 0 && hintT > 7) { hintStage = 1; hintT = 0; h.innerHTML = 'A <span style="color:#ff6b6b">red wedge</span> is a foe winding up. Parry it for a <b style="color:#ffd45a">riposte</b>, or roll through.'; }
+  else if (hintStage === 1 && hintT > 7) { hintStage = 2; hintT = 0; h.innerHTML = 'Grab orbs to grow. <span style="color:#ff9a5c">Glowing edges</span> are about to fall: knock foes off them!'; }
+  else if (hintStage === 2 && hintT > 7) { h.style.opacity = 0; if (hintT > 7.6) h.classList.add('hidden'); }
+}
+
+// ---------- input ----------
+const keys = new Set();
+const mouse = { x: 0, y: 0, down: false, has: false };
+const tin = { mx: 0, my: 0, swing: false, parry: false, roll: false, stickId: null, sx: 0, sy: 0 };
+let pressSwing = false, pressParry = false, pressRoll = false;
+
+window.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT') { if (e.key === 'Enter') { e.preventDefault(); startGame(false); } return; }
+  const k = e.key.toLowerCase();
+  if (mode === 'dead' && (k === 'enter' || k === ' ')) { e.preventDefault(); startGame(false); return; }
+  if (mode === 'menu' && k === 'enter') { startGame(false); return; }
+  if (k === 'p' || k === 'escape') { togglePause(); return; }
+  if (k === 'm') { toggleMute(); return; }
+  if (mode !== 'play') return;
+  if (k === ' ') e.preventDefault();
+  if (!keys.has(k)) {
+    if (k === 'j') pressSwing = true;
+    if (k === 'k' || k === 'shift') pressParry = true;
+    if (k === ' ' || k === 'l') pressRoll = true;
+  }
+  keys.add(k);
+});
+window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+window.addEventListener('blur', () => { keys.clear(); mouse.down = false; });
+canvas.addEventListener('mousemove', (e) => { mouse.x = e.clientX; mouse.y = e.clientY; mouse.has = true; });
+canvas.addEventListener('mousedown', (e) => {
+  if (mode !== 'play') return;
+  initAudio();
+  if (e.button === 0) { mouse.down = true; pressSwing = true; }
+  if (e.button === 2) pressParry = true;
+});
+window.addEventListener('mouseup', (e) => { if (e.button === 0) mouse.down = false; });
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+// touch: left side is a floating stick; buttons on the right
+const stick = $('stick'), knob = $('knob');
+canvas.addEventListener('touchstart', (e) => {
+  initAudio();
+  for (const t of e.changedTouches) {
+    if (tin.stickId === null && t.clientX < W * 0.6) {
+      tin.stickId = t.identifier; tin.sx = t.clientX; tin.sy = t.clientY;
+      stick.style.display = 'block';
+      stick.style.left = (t.clientX - 60) + 'px'; stick.style.top = (t.clientY - 60) + 'px'; stick.style.bottom = 'auto';
+      knob.style.transform = 'translate(0,0)';
+    }
+  }
+  e.preventDefault();
+}, { passive: false });
+canvas.addEventListener('touchmove', (e) => {
+  for (const t of e.changedTouches) {
+    if (t.identifier !== tin.stickId) continue;
+    let dx = t.clientX - tin.sx, dy = t.clientY - tin.sy;
+    const l = Math.hypot(dx, dy), max = 50;
+    if (l > max) { dx *= max / l; dy *= max / l; }
+    tin.mx = dx / max; tin.my = dy / max;
+    if (l < 6) tin.mx = tin.my = 0;
+    knob.style.transform = `translate(${dx}px,${dy}px)`;
+  }
+  e.preventDefault();
+}, { passive: false });
+const endStick = (e) => {
+  for (const t of e.changedTouches) if (t.identifier === tin.stickId) { tin.stickId = null; tin.mx = tin.my = 0; stick.style.display = 'none'; }
+};
+canvas.addEventListener('touchend', endStick); canvas.addEventListener('touchcancel', endStick);
+function bindBtn(id, fn) {
+  const b = $(id);
+  b.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); initAudio(); b.classList.add('press'); fn(true); }, { passive: false });
+  b.addEventListener('touchend', (e) => { e.preventDefault(); b.classList.remove('press'); fn(false); }, { passive: false });
+  b.addEventListener('touchcancel', () => { b.classList.remove('press'); fn(false); });
+  b.addEventListener('mousedown', (e) => { e.preventDefault(); fn(true); });
+  b.addEventListener('mouseup', () => fn(false));
+}
+bindBtn('tSwing', (d) => { tin.swing = d; if (d) pressSwing = true; });
+bindBtn('tParry', (d) => { if (d) pressParry = true; });
+bindBtn('tRoll', (d) => { if (d) pressRoll = true; });
+
+function touchAim(p, mx, my) {
+  const S = statsFor(p.mass);
+  const moving = Math.hypot(mx, my) > 0.2;
+  const md = moving ? Math.atan2(my, mx) : p.face;
+  let best = null, bs = 1e9;
+  for (const f of world.fighters) {
+    if (f === p || !f.alive || f.state === 'fall') continue;
+    const d = Math.hypot(f.x - p.x, f.y - p.y) - statsFor(f.mass).r;
+    if (d > S.reach + 140) continue;
+    const a = Math.atan2(f.y - p.y, f.x - p.x);
+    const sc = d + Math.abs(angDiff(md, a)) * 60 + (f.state === 'windup' ? -30 : 0);
+    if (sc < bs) { bs = sc; best = a; }
+  }
+  return best ?? md;
+}
+
+function gatherInput() {
+  const p = world.player; if (!p) return;
+  const inp = p.input;
+  let mx = 0, my = 0;
+  if (keys.has('w') || keys.has('arrowup')) my -= 1;
+  if (keys.has('s') || keys.has('arrowdown')) my += 1;
+  if (keys.has('a') || keys.has('arrowleft')) mx -= 1;
+  if (keys.has('d') || keys.has('arrowright')) mx += 1;
+  mx += tin.mx; my += tin.my;
+  inp.mx = mx; inp.my = my;
+  if (mouse.has && !isTouchActive()) {
+    const wx = (mouse.x - W / 2) / cam.z + cam.x, wy = (mouse.y - H / 2) / cam.z + cam.y;
+    inp.aim = Math.atan2(wy - p.y, wx - p.x);
+  } else {
+    inp.aim = touchAim(p, mx, my);
+  }
+  inp.swing = pressSwing || mouse.down || keys.has('j') || tin.swing;
+  inp.parry = pressParry; inp.roll = pressRoll;
+  pressSwing = pressParry = pressRoll = false;
+}
+let lastTouch = 0;
+window.addEventListener('touchstart', () => { lastTouch = performance.now(); mouse.has = false; }, { capture: true, passive: true });
+const isTouchActive = () => performance.now() - lastTouch < 4000;
+
+// ---------- pause / mute ----------
+function togglePause() {
+  if (mode === 'play') { mode = 'pause'; showScreen('pause'); syncChecks(); }
+  else if (mode === 'pause') { mode = 'play'; showScreen(null); lastT = performance.now(); }
+}
+function toggleMute() { save.muted = !save.muted; setMuted(save.muted); persist(); syncChecks(); }
+document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'play') togglePause(); });
+$('pauseBtn').onclick = togglePause;
+$('muteBtn').onclick = () => { initAudio(); toggleMute(); };
+$('resumeBtn').onclick = togglePause;
+$('quitBtn').onclick = () => { toMenu(); };
+function syncChecks() {
+  for (const id of ['shakeChk', 'shakeChk2']) $(id).checked = save.shake;
+  for (const id of ['soundChk', 'soundChk2']) $(id).checked = !save.muted;
+  $('muteBtn').textContent = save.muted ? '🔇' : '🔊';
+}
+for (const id of ['shakeChk', 'shakeChk2']) $(id).onchange = (e) => { save.shake = e.target.checked; persist(); syncChecks(); };
+for (const id of ['soundChk', 'soundChk2']) $(id).onchange = (e) => { initAudio(); save.muted = !e.target.checked; setMuted(save.muted); persist(); syncChecks(); };
+
+// ---------- menu ----------
+function toMenu() {
+  if (mode === 'play' || mode === 'pause') {
+    if (world.player && world.player.alive) endLife(null, 'quit');
+  }
+  mode = 'menu';
+  $('hud').classList.add('hidden');
+  world = createWorld({ diff: save.diff, seed: (Math.random() * 1e9) | 0, noPlayer: true, cosmetics: COSMETICS });
+  refreshMenu();
+  showScreen('menu');
+}
+function refreshMenu() {
+  $('nameIn').value = save.name;
+  for (const b of $('diffSeg').children) b.classList.toggle('on', b.dataset.d === save.diff);
+  const n = ACHIEVEMENTS.filter((a) => save.ach[a.id]).length;
+  $('featCount').textContent = `${n}/${ACHIEVEMENTS.length}`;
+  const b = save.best;
+  const parts = ['easy', 'normal', 'hard'].filter((d) => b[d]).map((d) => `${DIFFS[d].name} ${b[d]}`);
+  $('bestLine').textContent = parts.length ? 'Best might — ' + parts.join(' · ') : 'Tip: parry a swing to earn a double-damage riposte.';
+  syncChecks();
+}
+for (const b of $('diffSeg').children) b.onclick = () => { save.diff = b.dataset.d; persist(); refreshMenu(); sfx('ui'); };
+$('playBtn').onclick = () => startGame(true);
+$('againBtn').onclick = () => startGame(false);
+$('menuBtn').onclick = () => toMenu();
+$('armoryBtn').onclick = () => { showScreen('armory'); renderArmory(); };
+$('featsBtn').onclick = () => { showScreen('feats'); renderFeats(); };
+$('helpBtn').onclick = () => showScreen('help');
+for (const b of document.querySelectorAll('.back')) b.onclick = () => { showScreen('menu'); refreshMenu(); };
+
+let armTab = 'weapons';
+for (const b of $('armTabs').children) b.onclick = () => { armTab = b.dataset.t; for (const c of $('armTabs').children) c.classList.toggle('on', c === b); renderArmory(); };
+const achName = (id) => (ACHIEVEMENTS.find((a) => a.id === id) || {}).name || id;
+function renderArmory() {
+  const g = $('armGrid'); g.innerHTML = '';
+  const src = armTab === 'weapons' ? WEAPONS : OUTFITS;
+  for (const [id, it] of Object.entries(src)) {
+    const d = document.createElement('button');
+    const ok = unlocked(it);
+    const sel = (armTab === 'weapons' ? save.weapon : save.outfit) === id;
+    d.className = 'item' + (sel ? ' sel' : '') + (ok ? '' : ' locked');
+    const col = armTab === 'weapons' ? it.blade : it.body;
+    d.innerHTML = `<b><span class="sw" style="background:${col}"></span>${it.name}</b><small>${ok ? (sel ? 'Equipped' : 'Tap to equip') : '🔒 ' + achName(it.ach)}</small>`;
+    d.onclick = () => { if (!ok) return; if (armTab === 'weapons') save.weapon = id; else save.outfit = id; persist(); sfx('ui'); renderArmory(); };
+    g.appendChild(d);
+  }
+  drawPreview();
+}
+function drawPreview() {
+  const c = $('preview').getContext('2d');
+  const f = { x: 0, y: 0, mass: 120, alive: true, state: 'idle', st: 0, face: -0.5, swingDir: 1, weapon: save.weapon, outfit: save.outfit, name: '', grace: 0, riposte: 0, isPlayer: true, hp: 1, sweep: 0 };
+  const z = 200 / (statsFor(f.mass).reach * 2.4);
+  c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, 200, 200);
+  c.fillStyle = '#2a2530'; c.beginPath(); c.arc(100, 100, 98, 0, TAU); c.fill();
+  c.setTransform(z, 0, 0, z, 100, 100);
+  drawFighterPublic(c, { t: 0 }, f);
+  c.setTransform(1, 0, 0, 1, 0, 0);
+}
+function renderFeats() {
+  const l = $('featList'); l.innerHTML = '';
+  const rewards = {};
+  for (const [id, it] of Object.entries(WEAPONS)) if (it.ach) rewards[it.ach] = it.name;
+  for (const [id, it] of Object.entries(OUTFITS)) if (it.ach) rewards[it.ach] = it.name;
+  for (const a of ACHIEVEMENTS) {
+    const got = !!save.ach[a.id];
+    const d = document.createElement('div');
+    d.className = 'feat' + (got ? '' : ' no');
+    d.innerHTML = `<span class="ic">${got ? '🏆' : '🔒'}</span><div><b>${a.name}</b><small>${a.desc}${rewards[a.id] ? ' — unlocks ' + rewards[a.id] : ''}</small></div>`;
+    l.appendChild(d);
+  }
+}
+
+// ---------- achievements ----------
+function checkFeats() {
+  const p = world.player; if (!p) return;
+  const ctxA = { diff: world.diff, totals: save.totals };
+  for (const a of ACHIEVEMENTS) {
+    if (save.ach[a.id]) continue;
+    if (a.check(p.rs, ctxA)) {
+      save.ach[a.id] = Date.now();
+      newFeats.push(a);
+      toast('🏆 ' + a.name);
+      sfx('ach');
+      persist();
+    }
+  }
+}
+function toast(text) {
+  const t = document.createElement('div'); t.className = 'toast'; t.textContent = text;
+  $('toasts').appendChild(t);
+  setTimeout(() => t.remove(), 3200);
+}
+
+// ---------- death ----------
+function endLife(ev, cause) {
+  const p = world.player;
+  checkFeats();
+  const rs = p.rs;
+  save.totals.lives++; save.totals.orbs += rs.orbs; save.totals.kos += rs.kos; save.totals.ringouts += rs.ringouts; save.totals.parries += rs.parries;
+  const best = Math.floor(rs.maxMass);
+  save.best[world.diff] = Math.max(save.best[world.diff] || 0, best);
+  checkFeats(); // totals-based feats
+  persist();
+  if (cause === 'quit') return;
+  const killer = ev && ev.by;
+  $('deadTitle').textContent = ev.cause === 'fall' ? 'You fell!' : 'Knocked out';
+  $('deadBy').textContent = killer ? (ev.cause === 'fall' ? `Ring-out by ${killer.name}` : ev.cause === 'spike' ? `Pinned on spikes by ${killer.name}` : `By ${killer.name} (${Math.floor(killer.mass)} might)`) : ev.cause === 'spike' ? 'The spikes got you.' : 'The edge gave way.';
+  const mins = Math.floor(rs.time / 60), secs = Math.floor(rs.time % 60);
+  $('deadStats').innerHTML = [
+    ['Best might', best], ['Knockouts', rs.kos], ['Best rank', rs.bestRank > 90 ? '-' : '#' + rs.bestRank],
+    ['Parries', rs.parries], ['Ring-outs', rs.ringouts], ['Time', `${mins}:${String(secs).padStart(2, '0')}`],
+  ].map(([k, v]) => `<div><b>${v}</b>${k}</div>`).join('');
+  $('deadFeats').innerHTML = newFeats.map((a) => `<div class="newfeat">🏆 <b>${a.name}</b> — ${a.desc}</div>`).join('');
+  spectate = killer && killer.alive ? killer : null;
+  setTimeout(() => { if (mode === 'dead') showScreen('dead'); }, 900);
+  mode = 'dead';
+}
+
+// ---------- events → juice ----------
+function handleEvents() {
+  const p = world.player;
+  const near = (x, y) => { const d = Math.hypot(x - cam.x, y - cam.y); return Math.max(0, 1 - d / (900 / cam.z * 0.9)); };
+  for (const e of world.events) {
+    const mine = p && (e.f === p || e.by === p);
+    switch (e.type) {
+      case 'swing': sfx('swing', near(e.f.x, e.f.y) * (e.f === p ? 1 : 0.5)); break;
+      case 'hit': {
+        const v = near(e.x, e.y);
+        sfx(e.rip || e.ko ? 'bighit' : 'hit', mine ? 1 : v * 0.6);
+        spawnParts(e.x, e.y, e.rip ? 22 : 12, e.rip ? '#ffd45a' : '#ffe2d0', e.rip ? 420 : 300);
+        spawnParts(e.x, e.y, 6, '#c0392b', 200, 0.6, 4);
+        if (v > 0.1) floatText(e.x, e.y - 20, String(Math.round(e.amt)), e.rip ? '#ffd45a' : e.f === p ? '#ff6b6b' : '#fff', e.rip ? 24 : 16);
+        if (mine) {
+          hitstop = Math.max(hitstop, e.rip || e.ko ? 0.1 : 0.055);
+          fx.shake = Math.max(fx.shake, e.f === p ? 14 : e.rip ? 12 : 7);
+          if (e.f === p) fx.flash = 1;
+        }
+        if (e.armored && v > 0.1) floatText(e.f.x, e.f.y - statsFor(e.f.mass).r - 30, 'ARMOR', '#9fb4c8', 13);
+        break;
+      }
+      case 'parry': {
+        sfx('parry', mine ? 1 : near(e.x, e.y) * 0.7);
+        spawnParts(e.x, e.y, 18, '#9fe3ff', 380, 0.4, 3);
+        if (near(e.x, e.y) > 0.1) floatText(e.x, e.y - 30, 'PARRY!', '#9fe3ff', mine ? 26 : 16);
+        if (mine) { hitstop = Math.max(hitstop, 0.1); fx.shake = Math.max(fx.shake, 9); }
+        break;
+      }
+      case 'parryUp': if (e.f === p) sfx('parryUp'); break;
+      case 'dodge': if (mine || near(e.f.x, e.f.y) > 0.3) { floatText(e.f.x, e.f.y - 30, 'DODGE', '#c9f7d0', mine ? 18 : 13); if (mine) sfx('dodge'); } break;
+      case 'roll': sfx('roll', e.f === p ? 0.8 : near(e.f.x, e.f.y) * 0.3); spawnParts(e.f.x, e.f.y, 6, '#6a5f74', 120, 0.4, 5); break;
+      case 'orb': sfx('orb', 0.7); break;
+      case 'spike': sfx('spike', e.f === p ? 1 : near(e.x, e.y) * 0.5); spawnParts(e.x, e.y, 10, '#ff5a3c', 260); if (e.f === p) { fx.shake = Math.max(fx.shake, 12); fx.flash = 1; } break;
+      case 'fall': sfx('fall', e.f === p ? 1 : near(e.f.x, e.f.y) * 0.6); if (near(e.f.x, e.f.y) > 0.1) floatText(e.f.x, e.f.y - 30, 'RING OUT!', '#ff9a5c', 22); break;
+      case 'crack': sfx('crack', 0.4); break;
+      case 'collapse': sfx('collapse', 0.5); fx.shake = Math.max(fx.shake, 5); break;
+      case 'ko': {
+        const v = near(e.x, e.y);
+        if (e.cause !== 'fall') { spawnParts(e.x, e.y, 30, '#ffcf40', 420, 0.7, 4); sfx('ko', e.f === p || e.by === p ? 1 : v * 0.5); }
+        if (e.by === p) {
+          const gain = Math.floor(10 + e.mass * (e.cause === 'fall' ? 0.35 : 0.2));
+          floatText(p.x, p.y - statsFor(p.mass).r - 40, `KO +${gain}`, '#ffd45a', 26, 1.3);
+          fx.shake = Math.max(fx.shake, 10);
+        }
+        if (e.f === p) endLife(e);
+        break;
+      }
+    }
+  }
+  world.events.length = 0;
+}
+
+// ---------- HUD ----------
+let hudT = 0;
+function updateHud(dt) {
+  hudT -= dt;
+  const p = world.player;
+  const lb = leaderboard(world, 8);
+  const crown = lb[0] ? lb[0].id : 0;
+  drawMinimap(mctx, world, mm.width, p, crown);
+  if (hudT > 0) return crown;
+  hudT = 0.2;
+  if (!p) return crown;
+  let html = '';
+  let mine = false;
+  lb.forEach((f, i) => { if (f === p) mine = true; html += `<li class="${f === p ? 'me' : ''}"><span class="n">${i + 1}. ${esc(f.name)}</span><span>${Math.floor(f.mass)}</span></li>`; });
+  let rank = 1; for (const f of world.fighters) if (f.alive && f !== p && f.mass > p.mass) rank++;
+  if (!mine && p.alive) html += `<li class="me sep"><span class="n">${rank}. ${esc(p.name)}</span><span>${Math.floor(p.mass)}</span></li>`;
+  $('board').innerHTML = html;
+  const S = statsFor(p.mass);
+  $('hpfill').style.width = Math.max(0, p.hp / S.maxHp * 100) + '%';
+  $('hptext').textContent = `${Math.max(0, Math.ceil(p.hp))} / ${Math.round(S.maxHp)}`;
+  $('might').textContent = Math.floor(p.mass);
+  $('kos').textContent = p.rs.kos;
+  $('rank').textContent = p.alive ? rank : '-';
+  $('cdParry').classList.toggle('off', p.parryCd > 0 || p.state === 'parry');
+  $('cdRoll').classList.toggle('off', p.rollCd > 0 || p.state === 'roll');
+  $('tParry').classList.toggle('off', p.parryCd > 0 || p.state === 'parry');
+  $('tRoll').classList.toggle('off', p.rollCd > 0 || p.state === 'roll');
+  $('ripo').classList.toggle('hidden', !(p.riposte > 0));
+  return crown;
+}
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// ---------- loop ----------
+let crownId = 0, frames = 0, fpsT = 0;
+window.__sb.perf = { fps: 0 };
+function frame(now) {
+  let dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
+  frames++; fpsT += dt; if (fpsT >= 1) { window.__sb.perf.fps = frames / fpsT; frames = 0; fpsT = 0; }
+  const running = mode === 'play' || mode === 'dead' || mode === 'menu';
+  if (running) {
+    if (mode === 'play') gatherInput();
+    if (hitstop > 0) { hitstop -= dt; }
+    else {
+      acc += dt;
+      let n = 0;
+      while (acc >= DT && n < 5) {
+        stepWorld(world, DT); n++; acc -= DT;
+        handleEvents();
+        if (mode === 'play' && world.player) { world.player.input.swing = mouse.down || keys.has('j') || tin.swing; world.player.input.parry = world.player.input.roll = false; }
+        if (hitstop > 0) { acc = 0; break; }
+      }
+      if (n === 5) acc = 0;
+    }
+    updateFx(dt);
+    if (mode === 'play') {
+      achTimer -= dt; if (achTimer <= 0) { achTimer = 0.5; checkFeats(); }
+      tickHint(dt);
+    }
+  }
+  // camera focus
+  let focus = null;
+  if (mode === 'play' || mode === 'pause') focus = world.player;
+  else if (mode === 'dead') focus = spectate && spectate.alive ? spectate : null;
+  else { const lb = leaderboard(world, 1); focus = lb[0] || null; }
+  if (focus || mode !== 'dead') render(ctx, world, W, H, dpr, { focus, shake: save.shake, crown: crownId });
+  else render(ctx, world, W, H, dpr, { focus: null, shake: save.shake, crown: crownId });
+  if (mode !== 'menu') crownId = updateHud(dt);
+  else crownId = (leaderboard(world, 1)[0] || {}).id || 0;
+  requestAnimationFrame(frame);
+}
+
+refreshMenu();
+showScreen('menu');
+if (!save.seenHelp) { save.seenHelp = true; persist(); }
+requestAnimationFrame(frame);

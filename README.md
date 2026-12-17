@@ -1,0 +1,19 @@
+# Sword Brawl.io
+
+A melee arena .io game for the browser. Wind up, swing, parry and dodge-roll against 20–36 bots. Collect orbs and knock out foes to gain might: longer reach and more health, but slower swings.
+
+**Twist:** the edge of the arena crumbles, and the more hurt a fighter is, the farther a hit sends them. Knock a wounded foe off a falling edge for a ring-out.
+
+Play: https://zach-shirley.github.io/sword-brawl/
+
+## Controls
+- Desktop: WASD/arrows move, mouse aims, click or J swings, right-click/K/Shift parries, Space/L rolls, P/Esc pauses, M mutes.
+- Touch: drag the left side to move; SWING (aims at the nearest foe), PARRY and ROLL buttons.
+
+## Notes
+- No build step: plain ES modules. Serve the folder with any static server.
+- `npm test` runs the simulation tests (node's built-in runner).
+- Saves live in localStorage under `sword-brawl.save`. No service worker.
+- Difficulty changes only bot decision quality (reaction time, parry/roll use, spacing, edge sense) and arena density, never stats.
+
+All rights reserved; source is public to read.
