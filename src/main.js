@@ -117,6 +117,11 @@ window.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   if (mode === 'dead' && (k === 'enter' || k === ' ')) { e.preventDefault(); if (!$('dead').classList.contains('hidden')) startGame(false); return; }
   if (mode === 'menu' && k === 'enter') { startGame(false); return; }
+  if (k === 'escape' && mode === 'menu') {
+    // Esc closes Help, Feats, Armory and Records
+    if (['help', 'feats', 'armory', 'records'].some((id) => !$(id).classList.contains('hidden'))) { showScreen('menu'); refreshMenu(); }
+    return;
+  }
   if (k === 'p' || k === 'escape') { togglePause(); return; }
   if (k === 'm') { toggleMute(); return; }
   if (mode !== 'play') return;
@@ -396,6 +401,7 @@ function endLife(ev, cause) {
   checkFeats(); // totals-based feats
   persist();
   if (cause === 'quit') return;
+  $('hint').classList.add('hidden'); // the tutorial line shouldn't sit behind the death card
   const killer = ev && ev.by;
   $('deadTitle').textContent = ev.cause === 'fall' ? 'You fell!' : 'Knocked out';
   $('deadBy').textContent = killer ? (ev.cause === 'fall' ? `Ring-out by ${killer.name}` : ev.cause === 'spike' ? `Pinned on spikes by ${killer.name}` : ev.cause === 'slam' ? `Slammed into a pillar by ${killer.name}` : `By ${killer.name} (${Math.floor(killer.mass)} might)`) : ev.cause === 'spike' ? 'The spikes got you.' : ev.cause === 'slam' ? 'Slammed into a pillar.' : world.pit && Math.hypot(ev.x, ev.y) < world.pit + 60 ? 'You fell into the pit.' : world.moat && Math.hypot(ev.x, ev.y) < world.moat.r1 + 40 && Math.hypot(ev.x, ev.y) > world.moat.r0 - 40 ? 'You fell into the moat.' : 'The edge gave way.';
@@ -560,13 +566,14 @@ function updateHud(dt) {
   if (K) {
     const k = world.koth, left = Math.max(0, HILL.dur - world.t);
     const inHill = p.alive && Math.hypot(p.x - k.hill.x, p.y - k.hill.y) < k.hill.r;
-    const st = k.over ? 'Match over' : inHill ? (k.king === p.id ? '<span class="me">KING +3/s</span>' : 'Contested +1/s') : k.king ? `${esc((world.fighters.find((f) => f.id === k.king) || {}).name || '')} holds the hill` : k.count ? 'Hill contested' : 'Hill is empty';
+    const st = k.over ? 'Match over' : inHill ? (k.king === p.id ? '<span class="me">KING +3/s</span>' : 'Contested +1/s') : k.king ? `${esc((world.fighters.find((f) => f.id === k.king) || {}).name || '')} holds it` : k.count ? 'Hill contested' : 'Hill is empty';
     $('tag').innerHTML = `⛰ <b>${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}</b> · ${Math.floor(p.hill)} pts · ${st}`;
   }
   $('board').innerHTML = html;
   const S = statsFor(p.mass);
   $('hpfill').style.width = Math.max(0, p.hp / S.maxHp * 100) + '%';
-  $('hptext').textContent = `${Math.max(0, Math.ceil(p.hp))} / ${Math.round(S.maxHp)}`;
+  const mx = Math.round(S.maxHp);
+  $('hptext').textContent = `${Math.min(mx, Math.max(0, Math.ceil(p.hp)))} / ${mx}`;
   $('might').textContent = Math.floor(p.mass);
   $('kos').textContent = p.rs.kos;
   $('rank').textContent = p.alive || world.koth || world.team ? rank : '-';
