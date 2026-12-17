@@ -9,6 +9,7 @@ export const WEAPONS = {
   bone: { name: 'Bone Club', blade: '#e8dcc0', edge: '#fff6e0', hilt: '#9c8a68', style: 'club', ach: 'spiked' },
   crystal: { name: 'Crystal Blade', blade: '#c9a6ff', edge: '#f3e9ff', hilt: '#3d2a66', style: 'sword', glow: '#b98cff', ach: 'parrymaster' },
   flame: { name: 'Ember Brand', blade: '#ff9a3c', edge: '#ffe2a8', hilt: '#3a1a10', style: 'sword', glow: '#ff6a1f', ach: 'titan' },
+  voidW: { name: 'Void Fang', blade: '#3b2a5a', edge: '#b98cff', hilt: '#120a1c', style: 'katana', glow: '#6a3cff', ach: 'pitfall' },
   gold: { name: 'Crown Sabre', blade: '#ffd45a', edge: '#fff3c4', hilt: '#7a3b12', style: 'katana', glow: '#ffcf40', ach: 'champion' },
 };
 export const OUTFITS = {
@@ -23,6 +24,7 @@ export const OUTFITS = {
   boneO: { name: 'Bone Knight', body: '#e6ddc8', trim: '#6e6450', helm: 'horns', plume: null, ach: 'edgedancer' },
   veteran: { name: 'Veteran', body: '#6b5844', trim: '#2e241a', helm: 'crest', plume: '#9aa3ad', ach: 'veteran' },
   sun: { name: 'Sunbearer', body: '#f2c94c', trim: '#c0392b', helm: 'round', plume: '#ff7a3c', ach: 'collector' },
+  mason: { name: 'Stonewarden', body: '#8a8095', trim: '#3d3646', helm: 'crest', plume: '#c9b8d3', ach: 'slammer' },
   storm: { name: 'Stormcaller', body: '#3d5a80', trim: '#98c1d9', helm: 'horns', plume: '#e0fbfc', ach: 'heavy2' },
 };
 
@@ -46,6 +48,8 @@ export const ACHIEVEMENTS = [
   { id: 'hardtop', name: 'Hard Fought', desc: 'Reach the top 3 on Hard.', check: (r, c) => c.diff === 'hard' && r.bestRank <= 3 },
   { id: 'combo', name: 'Whirlwind', desc: '3 knockouts within 10 seconds.', check: (r) => { const k = r.koTimes; for (let i = 2; i < k.length; i++) if (k[i] - k[i - 2] <= 10) return true; return false; } },
   { id: 'edgedancer', name: 'Edge Dancer', desc: '3 ring-outs in one life.', check: (r) => r.ringouts >= 3 },
+  { id: 'slammer', name: 'Wall-Slam', desc: 'A foe you slam into a pillar is knocked out.', check: (r) => (r.slamKos || 0) >= 1 },
+  { id: 'pitfall', name: 'Into the Dark', desc: 'Ring-out a foe into the Hollow pit.', check: (r) => (r.pitKos || 0) >= 1 },
   { id: 'veteran', name: 'Veteran', desc: 'Play 25 lives.', check: (r, c) => c.totals.lives >= 25 },
   { id: 'collector', name: 'Collector', desc: 'Collect 2,000 orbs in total.', check: (r, c) => c.totals.orbs + r.orbs >= 2000 },
 ];

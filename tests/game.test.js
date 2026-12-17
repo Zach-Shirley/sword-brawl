@@ -85,3 +85,28 @@ test('every cosmetic unlock points at a real achievement; 15+ achievements', () 
   assert.ok(ids.size >= 15);
   for (const it of [...Object.values(WEAPONS), ...Object.values(OUTFITS)]) if (it.ach) assert.ok(ids.has(it.ach), it.name);
 });
+
+test('Hollow: walking into the central pit is a fall', () => {
+  const w = createWorld({ layout: 'hollow', diff: 'easy', seed: 4 });
+  const p = w.player; p.x = 430; p.y = 0; p.input.mx = -1; p.grace = 0;
+  let ko = null;
+  for (let i = 0; i < 90 && !ko; i++) { stepWorld(w); ko = w.events.find((e) => e.type === 'ko' && e.f === p); }
+  assert.ok(ko); assert.equal(ko.cause, 'fall');
+});
+
+test('Pillars: solid, and a hard knock into one is a wall-slam', () => {
+  const w = createWorld({ layout: 'pillars', diff: 'easy', seed: 4 });
+  assert.ok(w.pillars.length >= 8);
+  const q = w.pillars[0], p = w.player;
+  w.fighters = [p]; p.grace = 0;
+  p.x = q.x + q.r + 60; p.y = q.y; p.kx = -900; p.ky = 0;
+  let slam = false;
+  for (let i = 0; i < 30; i++) { stepWorld(w); if (w.events.some((e) => e.type === 'slam')) slam = true; w.events.length = 0; }
+  assert.ok(slam);
+  assert.ok(Math.hypot(p.x - q.x, p.y - q.y) >= q.r + statsFor(p.mass).r - 0.5);
+});
+
+test('unknown layout falls back to classic (old saves)', () => {
+  assert.equal(createWorld({ layout: undefined, seed: 1 }).layout, 'classic');
+  assert.equal(createWorld({ layout: 'nope', seed: 1 }).layout, 'classic');
+});

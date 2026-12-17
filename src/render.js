@@ -71,10 +71,19 @@ export function render(ctx, w, W, H, dpr, opts) {
   for (let r = 200; r < ARENA_R; r += 200) { ctx.moveTo(r, 0); ctx.arc(0, 0, r, 0, TAU); }
   for (let i = 0; i < 48; i++) { const a = i * TAU / 48; ctx.moveTo(Math.cos(a) * 200, Math.sin(a) * 200); ctx.lineTo(Math.cos(a) * ARENA_R, Math.sin(a) * ARENA_R); }
   ctx.stroke();
-  // centre emblem
-  ctx.strokeStyle = 'rgba(179,38,46,0.35)'; ctx.lineWidth = 8;
-  ctx.beginPath(); ctx.arc(0, 0, 150, 0, TAU); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(-90, -90); ctx.lineTo(90, 90); ctx.moveTo(90, -90); ctx.lineTo(-90, 90); ctx.stroke();
+  if (w.pit) {
+    // central pit
+    const g = ctx.createRadialGradient(0, 0, w.pit * 0.2, 0, 0, w.pit);
+    g.addColorStop(0, '#000'); g.addColorStop(1, '#0d0a12');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, w.pit, 0, TAU); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,120,60,0.45)'; ctx.lineWidth = 8; ctx.stroke();
+    ctx.strokeStyle = '#5b5068'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(0, 0, w.pit + 8, 0, TAU); ctx.stroke();
+  } else {
+    // centre emblem
+    ctx.strokeStyle = 'rgba(179,38,46,0.35)'; ctx.lineWidth = 8;
+    ctx.beginPath(); ctx.arc(0, 0, 150, 0, TAU); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-90, -90); ctx.lineTo(90, 90); ctx.moveTo(90, -90); ctx.lineTo(-90, 90); ctx.stroke();
+  }
   // edge sectors
   const sw = TAU / SECTORS;
   for (let i = 0; i < SECTORS; i++) {
@@ -141,6 +150,17 @@ export function render(ctx, w, W, H, dpr, opts) {
     ctx.beginPath(); ctx.arc(o.x, o.y, r * 2, 0, TAU); ctx.fill();
     ctx.globalAlpha = 1;
     ctx.beginPath(); ctx.arc(o.x, o.y, r, 0, TAU); ctx.fill();
+  }
+
+  // pillars
+  for (const q of w.pillars || []) {
+    if (!inView(q.x, q.y, q.r + 40)) continue;
+    ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.beginPath(); ctx.arc(q.x + q.r * 0.25, q.y + q.r * 0.3, q.r * 1.05, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#6d6478'; ctx.beginPath(); ctx.arc(q.x, q.y, q.r, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#8a8095'; ctx.beginPath(); ctx.arc(q.x - q.r * 0.15, q.y - q.r * 0.15, q.r * 0.78, 0, TAU); ctx.fill();
+    ctx.strokeStyle = '#4a4254'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(q.x, q.y, q.r, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = 'rgba(40,34,48,0.6)'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(q.x - q.r * 0.5, q.y - q.r * 0.1); ctx.lineTo(q.x + q.r * 0.1, q.y + q.r * 0.2); ctx.lineTo(q.x + q.r * 0.3, q.y + q.r * 0.6); ctx.stroke();
   }
 
   // fighters (smaller first so big ones draw over)
@@ -368,6 +388,9 @@ export function drawMinimap(ctx, w, size, me, crownId) {
     ctx.lineWidth = BAND * s;
     ctx.beginPath(); ctx.arc(0, 0, (ARENA_R - BAND / 2) * s, i * sw, (i + 1) * sw); ctx.stroke();
   }
+  if (w.pit) { ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(0, 0, w.pit * s, 0, TAU); ctx.fill(); }
+  ctx.fillStyle = '#8a8095';
+  for (const q of w.pillars || []) { ctx.beginPath(); ctx.arc(q.x * s, q.y * s, Math.max(2, q.r * s), 0, TAU); ctx.fill(); }
   ctx.fillStyle = 'rgba(255,90,60,0.6)';
   for (const sp of w.spikes) { ctx.beginPath(); ctx.arc(sp.x * s, sp.y * s, Math.max(1.5, sp.r * s), 0, TAU); ctx.fill(); }
   for (const f of w.fighters) {

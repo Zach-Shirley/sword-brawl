@@ -47,6 +47,9 @@ input#nameIn { width: 100%; padding: 12px 14px; font: inherit; font-size: 16px; 
 .seg { display: flex; gap: 6px; margin-bottom: 12px; }
 .seg button { flex: 1; padding: 9px 4px; border-radius: 12px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1); font-weight: 700; font-size: 14px; }
 .seg button small { display: block; font-weight: 400; font-size: 11px; color: #b8a8c4; }
+.seg.arena { margin-bottom: 4px; }
+.seg.arena button { font-size: 13px; padding: 7px 2px; }
+.arenadesc { margin: 0 0 10px; min-height: 1.2em; }
 .seg button.on { background: rgba(179,38,46,0.45); border-color: #e5484d; }
 button.primary { width: 100%; padding: 15px; border-radius: 14px; background: linear-gradient(180deg, #e5484d, #a3212a); font-size: 20px; font-weight: 900; letter-spacing: 0.08em; box-shadow: 0 4px 0 #5c0f14; margin-bottom: 10px; }
 button.primary small { font-size: 11px; font-weight: 500; letter-spacing: 0; opacity: 0.8; }

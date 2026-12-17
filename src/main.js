@@ -1,4 +1,4 @@
-import { createWorld, stepWorld, respawnPlayer, statsFor, leaderboard, DT, TAU, angDiff, DIFFS } from './game.js';
+import { createWorld, stepWorld, respawnPlayer, statsFor, leaderboard, DT, TAU, angDiff, DIFFS, LAYOUTS, LAYOUT_IDS } from './game.js';
 import { render, drawMinimap, fx, spawnParts, floatText, updateFx, cam, drawFighterPublic } from './render.js';
 import { WEAPONS, OUTFITS, ACHIEVEMENTS } from './data.js';
 import { initAudio, setMuted, sfx, audio } from './audio.js';
@@ -8,7 +8,7 @@ const KEY = ID + '.save';
 const $ = (id) => document.getElementById(id);
 
 // ---------- save ----------
-const DEFAULT_SAVE = { v: 1, name: '', diff: 'normal', shake: true, muted: false, weapon: 'sword', outfit: 'recruit', ach: {}, totals: { lives: 0, orbs: 0, kos: 0, ringouts: 0, parries: 0 }, best: {}, seenHelp: false };
+const DEFAULT_SAVE = { v: 1, name: '', diff: 'normal', arena: 'classic', shake: true, muted: false, weapon: 'sword', outfit: 'recruit', ach: {}, totals: { lives: 0, orbs: 0, kos: 0, ringouts: 0, parries: 0 }, best: {}, seenHelp: false };
 function loadSave() {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
@@ -36,7 +36,8 @@ const mm = $('minimap'), mctx = mm.getContext('2d');
 
 // ---------- state ----------
 const COSMETICS = { weapons: Object.keys(WEAPONS), outfits: Object.keys(OUTFITS) };
-let world = createWorld({ diff: save.diff, seed: (Math.random() * 1e9) | 0, noPlayer: true, cosmetics: COSMETICS });
+const pickLayout = () => (save.arena === 'random' || !LAYOUTS[save.arena] ? LAYOUT_IDS[Math.floor(Math.random() * LAYOUT_IDS.length)] : save.arena);
+let world = createWorld({ layout: pickLayout(), diff: save.diff, seed: (Math.random() * 1e9) | 0, noPlayer: true, cosmetics: COSMETICS });
 let mode = 'menu'; // menu | play | pause | dead
 let hitstop = 0, acc = 0, lastT = performance.now();
 let spectate = null, achTimer = 0, newFeats = [];
@@ -49,7 +50,7 @@ function startGame(fresh) {
   save.name = ($('nameIn').value || '').trim().slice(0, 14);
   persist();
   if (fresh || !world.player || world.diff !== save.diff) {
-    world = createWorld({ diff: save.diff, seed: (Math.random() * 1e9) | 0, playerName: save.name || 'You', weapon: save.weapon, outfit: save.outfit, cosmetics: COSMETICS });
+    world = createWorld({ layout: pickLayout(), diff: save.diff, seed: (Math.random() * 1e9) | 0, playerName: save.name || 'You', weapon: save.weapon, outfit: save.outfit, cosmetics: COSMETICS });
   } else {
     world.player.weapon = save.weapon; world.player.outfit = save.outfit; world.player.name = save.name || 'You';
     respawnPlayer(world);
@@ -229,13 +230,16 @@ function toMenu() {
   }
   mode = 'menu';
   $('hud').classList.add('hidden');
-  world = createWorld({ diff: save.diff, seed: (Math.random() * 1e9) | 0, noPlayer: true, cosmetics: COSMETICS });
+  world = createWorld({ layout: pickLayout(), diff: save.diff, seed: (Math.random() * 1e9) | 0, noPlayer: true, cosmetics: COSMETICS });
   refreshMenu();
   showScreen('menu');
 }
 function refreshMenu() {
   $('nameIn').value = save.name;
   for (const b of $('diffSeg').children) b.classList.toggle('on', b.dataset.d === save.diff);
+  if (save.arena !== 'random' && !LAYOUTS[save.arena]) save.arena = 'classic';
+  for (const b of $('arenaSeg').children) b.classList.toggle('on', b.dataset.l === save.arena);
+  $('arenaDesc').textContent = save.arena === 'random' ? 'A different arena each fresh match.' : LAYOUTS[save.arena].desc;
   const n = ACHIEVEMENTS.filter((a) => save.ach[a.id]).length;
   $('featCount').textContent = `${n}/${ACHIEVEMENTS.length}`;
   const b = save.best;
@@ -244,6 +248,10 @@ function refreshMenu() {
   syncChecks();
 }
 for (const b of $('diffSeg').children) b.onclick = () => { save.diff = b.dataset.d; persist(); refreshMenu(); sfx('ui'); };
+for (const b of $('arenaSeg').children) b.onclick = () => {
+  save.arena = b.dataset.l; persist(); refreshMenu(); sfx('ui');
+  if (save.arena !== 'random' && world.layout !== save.arena) world = createWorld({ layout: save.arena, diff: save.diff, seed: (Math.random() * 1e9) | 0, noPlayer: true, cosmetics: COSMETICS });
+};
 $('playBtn').onclick = () => startGame(true);
 $('againBtn').onclick = () => startGame(false);
 $('menuBtn').onclick = () => toMenu();
@@ -328,7 +336,7 @@ function endLife(ev, cause) {
   if (cause === 'quit') return;
   const killer = ev && ev.by;
   $('deadTitle').textContent = ev.cause === 'fall' ? 'You fell!' : 'Knocked out';
-  $('deadBy').textContent = killer ? (ev.cause === 'fall' ? `Ring-out by ${killer.name}` : ev.cause === 'spike' ? `Pinned on spikes by ${killer.name}` : `By ${killer.name} (${Math.floor(killer.mass)} might)`) : ev.cause === 'spike' ? 'The spikes got you.' : 'The edge gave way.';
+  $('deadBy').textContent = killer ? (ev.cause === 'fall' ? `Ring-out by ${killer.name}` : ev.cause === 'spike' ? `Pinned on spikes by ${killer.name}` : ev.cause === 'slam' ? `Slammed into a pillar by ${killer.name}` : `By ${killer.name} (${Math.floor(killer.mass)} might)`) : ev.cause === 'spike' ? 'The spikes got you.' : ev.cause === 'slam' ? 'Slammed into a pillar.' : world.pit && Math.hypot(ev.x, ev.y) < world.pit + 60 ? 'You fell into the pit.' : 'The edge gave way.';
   const mins = Math.floor(rs.time / 60), secs = Math.floor(rs.time % 60);
   $('deadStats').innerHTML = [
     ['Best might', best], ['Knockouts', rs.kos], ['Best rank', rs.bestRank > 90 ? '-' : '#' + rs.bestRank],
@@ -375,6 +383,14 @@ function handleEvents() {
       case 'orb': sfx('orb', 0.7); break;
       case 'spike': sfx('spike', e.f === p ? 1 : near(e.x, e.y) * 0.5); spawnParts(e.x, e.y, 10, '#ff5a3c', 260); if (e.f === p) { fx.shake = Math.max(fx.shake, 12); fx.flash = 1; } break;
       case 'fall': sfx('fall', e.f === p ? 1 : near(e.f.x, e.f.y) * 0.6); if (near(e.f.x, e.f.y) > 0.1) floatText(e.f.x, e.f.y - 30, 'RING OUT!', '#ff9a5c', 22); break;
+      case 'slam': {
+        const v = near(e.x, e.y);
+        sfx('bighit', e.f === p ? 1 : v * 0.6); spawnParts(e.x, e.y, 16, '#b8aec4', 300, 0.5, 5);
+        if (v > 0.1) floatText(e.f.x, e.f.y - 30, 'SLAM!', '#d8c8ff', e.f === p ? 24 : 18);
+        if (e.f === p || (e.f.lastHitBy === (p && p.id))) { fx.shake = Math.max(fx.shake, 12); hitstop = Math.max(hitstop, 0.08); }
+        if (e.f === p) fx.flash = 1;
+        break;
+      }
       case 'crack': sfx('crack', 0.4); break;
       case 'collapse': sfx('collapse', 0.5); fx.shake = Math.max(fx.shake, 5); break;
       case 'ko': {

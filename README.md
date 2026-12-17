@@ -4,6 +4,8 @@ A melee arena .io game for the browser. Wind up, swing, parry and dodge-roll aga
 
 **Twist:** the edge of the arena crumbles, and the more hurt a fighter is, the farther a hit sends them. Knock a wounded foe off a falling edge for a ring-out.
 
+**Arenas:** Classic (open ring), Hollow (a central pit to fall into) and Pillars (solid pillars; a hard knock into one is a wall-slam).
+
 Play: https://zach-shirley.github.io/sword-brawl/
 
 ## Controls

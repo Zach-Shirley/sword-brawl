@@ -22,8 +22,8 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 // Difficulty only changes bot decision quality and arena density, never stats.
 export const DIFFS = {
   easy: { name: 'Easy', bots: 20, orbs: 420, react: 0.42, parry: 0.1, roll: 0.12, aimErr: 0.34, edge: 0.45, spike: 0.4, punish: 0.2, aggr: 0.45, spacing: 0.2, collapse: [13, 18] },
-  normal: { name: 'Normal', bots: 28, orbs: 520, react: 0.28, parry: 0.28, roll: 0.22, aimErr: 0.2, edge: 0.75, spike: 0.7, punish: 0.5, aggr: 0.65, spacing: 0.5, collapse: [10, 15] },
-  hard: { name: 'Hard', bots: 36, orbs: 620, react: 0.18, parry: 0.48, roll: 0.3, aimErr: 0.1, edge: 0.95, spike: 0.92, punish: 0.85, aggr: 0.8, spacing: 0.85, collapse: [8, 12] },
+  normal: { name: 'Normal', bots: 28, orbs: 520, react: 0.33, parry: 0.2, roll: 0.16, aimErr: 0.24, edge: 0.7, spike: 0.65, punish: 0.4, aggr: 0.55, spacing: 0.4, collapse: [10, 15] },
+  hard: { name: 'Hard', bots: 36, orbs: 620, react: 0.16, parry: 0.55, roll: 0.32, aimErr: 0.08, edge: 0.95, spike: 0.95, punish: 0.9, aggr: 0.85, spacing: 0.9, collapse: [8, 12] },
 };
 
 export const ARENA_R = 1900;
@@ -57,7 +57,16 @@ export function statsFor(m) {
 
 const NAMES = ['Brakka', 'Velm', 'Oskar', 'Tide', 'Rook', 'Mirelle', 'Gast', 'Juno', 'Pell', 'Harrow', 'Kestrel', 'Duna', 'Fenn', 'Ivo', 'Sable', 'Thorne', 'Wren', 'Corvin', 'Lute', 'Maro', 'Nix', 'Quill', 'Ruma', 'Stav', 'Tamsin', 'Ulla', 'Varek', 'Yorra', 'Zeb', 'Bram', 'Cinder', 'Dorn', 'Elko', 'Frey', 'Grit', 'Hale', 'Isk', 'Jorund', 'Kip', 'Lark', 'Moss', 'Nell', 'Orrin', 'Pike', 'Rhun', 'Siv', 'Tor', 'Vale', 'Wick', 'Ysolde', 'Axle', 'Bolt', 'Crag', 'Dusk', 'Ember', 'Flint'];
 
-export function createWorld({ diff = 'normal', seed = 1, playerName = 'You', weapon = 'sword', outfit = 'recruit', cosmetics = null, noPlayer = false } = {}) {
+// Arena layouts. Old saves have no layout and get 'classic'.
+export const LAYOUTS = {
+  classic: { name: 'Classic', desc: 'Open ring, crumbling edge, spike pads.', pit: 0, pillars: 0, spikes: 1 },
+  hollow: { name: 'Hollow', desc: 'A pit in the middle: two edges to fall from.', pit: 420, pillars: 0, spikes: 0.7 },
+  pillars: { name: 'Pillars', desc: 'Stone pillars: knock foes into them for a wall-slam.', pit: 0, pillars: 10, spikes: 0.5 },
+};
+export const LAYOUT_IDS = Object.keys(LAYOUTS);
+export const SLAM_SPEED = 380;
+
+export function createWorld({ layout = 'classic', diff = 'normal', seed = 1, playerName = 'You', weapon = 'sword', outfit = 'recruit', cosmetics = null, noPlayer = false } = {}) {
   const D = DIFFS[diff] || DIFFS.normal;
   const rand = mulberry(seed);
   const w = {
@@ -66,14 +75,24 @@ export function createWorld({ diff = 'normal', seed = 1, playerName = 'You', wea
     sectors: Array.from({ length: SECTORS }, () => ({ s: 0, t: 0 })),
     collapseT: 6 + rand() * 4,
     player: null, cosmetics,
+    layout: LAYOUTS[layout] ? layout : 'classic', pit: 0, pillars: [],
   };
-  // spike pads: a ring of pads plus a few inner ones
-  const nSp = diff === 'easy' ? 7 : diff === 'hard' ? 11 : 9;
+  const L = LAYOUTS[w.layout];
+  w.pit = L.pit;
+  for (let i = 0; i < L.pillars; i++) {
+    for (let tries = 0; tries < 60; tries++) {
+      const a = (i / L.pillars) * TAU + (rand() - 0.5) * 0.5, d = i % 2 ? 650 + rand() * 250 : 1050 + rand() * 350;
+      const x = Math.cos(a) * d, y = Math.sin(a) * d, r = 55 + rand() * 35;
+      if (w.pillars.every((q) => Math.hypot(q.x - x, q.y - y) > q.r + r + 260)) { w.pillars.push({ x, y, r }); break; }
+    }
+  }
+  // spike pads
+  const nSp = Math.round((diff === 'easy' ? 7 : diff === 'hard' ? 11 : 9) * L.spikes);
   for (let i = 0; i < nSp; i++) {
     for (let tries = 0; tries < 40; tries++) {
-      const a = rand() * TAU, d = 320 + rand() * (ARENA_R - BAND - 520);
+      const a = rand() * TAU, d = Math.max(320, w.pit + 260) + rand() * (ARENA_R - BAND - 200 - Math.max(320, w.pit + 260));
       const x = Math.cos(a) * d, y = Math.sin(a) * d, r = 70 + rand() * 50;
-      if (w.spikes.every((s) => Math.hypot(s.x - x, s.y - y) > s.r + r + 220)) {
+      if (w.spikes.every((s) => Math.hypot(s.x - x, s.y - y) > s.r + r + 220) && w.pillars.every((q) => Math.hypot(q.x - x, q.y - y) > q.r + r + 160)) {
         w.spikes.push({ x, y, r, period: 3.0 + rand() * 1.4, up: 1.1 + rand() * 0.4, ph: rand() * 5 });
         break;
       }
@@ -99,6 +118,13 @@ export function effR(w, a) {
   const i = Math.floor((((a % TAU) + TAU) % TAU) / (TAU / SECTORS)) % SECTORS;
   return w.sectors[i].s === 2 ? ARENA_R - BAND : ARENA_R;
 }
+export function blocked(w, x, y, pad) {
+  const d = Math.hypot(x, y);
+  if (d < w.pit + pad) return true;
+  for (const s of w.spikes) if (Math.hypot(s.x - x, s.y - y) < s.r + pad) return true;
+  for (const q of w.pillars) if (Math.hypot(q.x - x, q.y - y) < q.r + pad) return true;
+  return false;
+}
 export function sectorAt(w, a) {
   return w.sectors[Math.floor((((a % TAU) + TAU) % TAU) / (TAU / SECTORS)) % SECTORS];
 }
@@ -109,7 +135,7 @@ function spawnOrb(w, x, y, v) {
     for (let k = 0; k < 8; k++) {
       const a = rand() * TAU, d = Math.sqrt(rand()) * (ARENA_R - BAND - 60);
       x = Math.cos(a) * d; y = Math.sin(a) * d;
-      if (w.spikes.every((s) => Math.hypot(s.x - x, s.y - y) > s.r + 10)) break;
+      if (!blocked(w, x, y, 10)) break;
     }
     v = rand() < 0.06 ? 8 : rand() < 0.3 ? 3 : 1;
   }
@@ -124,7 +150,7 @@ function safeSpot(w, avoid) {
     const x = Math.cos(a) * d, y = Math.sin(a) * d;
     let score = 9999;
     for (const f of w.fighters) if (f.alive) score = Math.min(score, Math.hypot(f.x - x, f.y - y) * (f.isPlayer && avoid ? 0.6 : 1));
-    for (const s of w.spikes) if (Math.hypot(s.x - x, s.y - y) < s.r + 60) score = -1;
+    if (blocked(w, x, y, 60)) score = -1;
     if (score > bestScore) { bestScore = score; best = { x, y }; }
   }
   return best;
@@ -284,7 +310,24 @@ function step(w, f, dt) {
 
   // edge / fall
   const d = Math.hypot(f.x, f.y);
-  if (d > effR(w, Math.atan2(f.y, f.x)) && f.state !== 'roll') {
+  // pillars: solid; a hard knock into one is a wall-slam
+  for (const q of w.pillars) {
+    const dx = f.x - q.x, dy = f.y - q.y, dd = Math.hypot(dx, dy) || 1, min = q.r + S.r;
+    if (dd < min) {
+      const nx = dx / dd, ny = dy / dd;
+      f.x = q.x + nx * min; f.y = q.y + ny * min;
+      const into = -(f.kx * nx + f.ky * ny);
+      if (into > SLAM_SPEED && f.grace <= 0) {
+        const dmg = 10 + S.maxHp * 0.1 * Math.min(2, into / SLAM_SPEED);
+        f.hp -= dmg; f.regenDelay = 3;
+        f.state = 'stun'; f.st = 0; f.stunT = 0.45;
+        w.events.push({ type: 'slam', f, x: f.x - nx * S.r, y: f.y - ny * S.r, amt: dmg });
+        if (f.hp <= 0) { f.kx = f.ky = 0; kill(w, f, 'slam'); return; }
+      }
+      if (into > 0) { f.kx += nx * into * 1.3; f.ky += ny * into * 1.3; }
+    }
+  }
+  if ((d > effR(w, Math.atan2(f.y, f.x)) || d < w.pit) && f.state !== 'roll') {
     f.state = 'fall'; f.fallT = 0;
     w.events.push({ type: 'fall', f });
     return;
@@ -383,8 +426,9 @@ function kill(w, t, cause, byF) {
     by.mass += gain;
     by.hp = Math.min(statsFor(by.mass).maxHp, by.hp + statsFor(by.mass).maxHp * 0.25);
     by.rs.kos++; by.rs.koTimes.push(w.t);
-    if (cause === 'fall') by.rs.ringouts++;
+    if (cause === 'fall') { by.rs.ringouts++; if (w.pit && Math.hypot(t.x, t.y) < w.pit + 40) by.rs.pitKos = (by.rs.pitKos || 0) + 1; }
     if (cause === 'spike') by.rs.spikeKos++;
+    if (cause === 'slam') by.rs.slamKos = (by.rs.slamKos || 0) + 1;
     if (cause === 'riposte') by.rs.riposteKos++;
     by.rs.maxMass = Math.max(by.rs.maxMass, by.mass);
   }
@@ -487,6 +531,21 @@ function botThink(w, f, dt) {
       const ix = tgt.x - (tgt.x / td) * want, iy = tgt.y - (tgt.y / td) * want;
       px = px + (ix - px) * k; py = py + (iy - py) * k;
     }
+    if (w.pit && td - w.pit < 360 && rand() < 0.3 + sk.edge * 0.6) {
+      // pit: get on the outer side so hits drive them inward
+      const k = clamp(1 - (td - w.pit) / 360, 0, 1);
+      const ox = tgt.x + (tgt.x / td) * want, oy = tgt.y + (tgt.y / td) * want;
+      px = px + (ox - px) * k; py = py + (oy - py) * k;
+    }
+    for (const q of w.pillars) {
+      // pin foes against pillars: stand on the far side from the pillar
+      const qd = Math.hypot(tgt.x - q.x, tgt.y - q.y);
+      if (qd < q.r + TS.r + 140 && rand() < sk.edge * 0.7) {
+        const k = clamp(1 - (qd - q.r - TS.r) / 140, 0, 1);
+        const ox = tgt.x + ((tgt.x - q.x) / qd) * want, oy = tgt.y + ((tgt.y - q.y) / qd) * want;
+        px = px + (ox - px) * k; py = py + (oy - py) * k;
+      }
+    }
     const ex = px - f.x, ey = py - f.y, el = Math.hypot(ex, ey) || 1;
     const err = dist - want;
     gx = (ex / el) * clamp(el / 60, 0, 1);
@@ -540,6 +599,16 @@ function applyAvoid(w, f, S) {
   if (d > er - margin) {
     const push = clamp((d - (er - margin)) / margin, 0, 1) * (0.6 + sk.edge * 2.4);
     gx -= (f.x / d) * push; gy -= (f.y / d) * push;
+  }
+  // pit
+  if (w.pit && d < w.pit + margin) {
+    const push = clamp((w.pit + margin - d) / margin, 0, 1) * (0.6 + sk.edge * 2.4);
+    gx += (f.x / (d || 1)) * push; gy += (f.y / (d || 1)) * push;
+  }
+  // pillars: slide around
+  for (const q of w.pillars) {
+    const dx = f.x - q.x, dy = f.y - q.y, dd = Math.hypot(dx, dy) || 1;
+    if (dd < q.r + S.r + 50) { const push = (1 - (dd - q.r - S.r) / 50) * 0.9; gx += (dx / dd) * push - (dy / dd) * 0.5 * push; gy += (dy / dd) * push + (dx / dd) * 0.5 * push; }
   }
   // spikes
   for (const s of w.spikes) {
@@ -618,7 +687,7 @@ export function stepWorld(w, dt = DT) {
       const fr = Math.exp(-4 * dt); o.vx *= fr; o.vy *= fr;
       if (Math.abs(o.vx) + Math.abs(o.vy) < 4) o.vx = o.vy = 0;
       const od = Math.hypot(o.x, o.y);
-      if (od > effR(w, Math.atan2(o.y, o.x))) { orbs.splice(i, 1); continue; }
+      if (od > effR(w, Math.atan2(o.y, o.x)) || od < w.pit) { orbs.splice(i, 1); continue; }
     }
     if (o.age < 0.25) continue;
     const cx = (o.x / 200) | 0, cy = (o.y / 200) | 0;
