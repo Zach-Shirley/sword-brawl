@@ -93,7 +93,7 @@ function showHint() {
   if (save.totals.lives >= 3) { h.classList.add('hidden'); return; }
   hintStage = 0; hintT = 0;
   h.innerHTML = isTouch
-    ? '<b>Drag left side</b> to move · <b>SWING</b> attacks the nearest foe<br><b>PARRY</b> a red wedge · <b>ROLL</b> to dodge'
+    ? '<b>Drag</b> to move · <b>SWING</b> hits the nearest foe'
     : '<b>WASD</b> move · <b>Click</b> swing · <b>Right-click</b> parry · <b>Space</b> roll';
   h.classList.remove('hidden'); h.style.opacity = 1;
 }
@@ -101,8 +101,8 @@ function tickHint(dt) {
   const h = $('hint');
   if (h.classList.contains('hidden')) return;
   hintT += dt;
-  if (hintStage === 0 && hintT > 7) { hintStage = 1; hintT = 0; h.innerHTML = 'A <span style="color:#ff6b6b">red wedge</span> is a foe winding up. Parry it for a <b style="color:#ffd45a">riposte</b>, or roll through.'; }
-  else if (hintStage === 1 && hintT > 7) { hintStage = 2; hintT = 0; h.innerHTML = 'Grab orbs to grow. <span style="color:#ff9a5c">Glowing edges</span> are about to fall: knock foes off them!'; }
+  if (hintStage === 0 && hintT > 7) { hintStage = 1; hintT = 0; h.innerHTML = isTouch ? '<span style="color:#ff6b6b">Red wedge</span>? <b>PARRY</b> or <b>ROLL</b>' : 'A <span style="color:#ff6b6b">red wedge</span> is a foe winding up. Parry it for a <b style="color:#ffd45a">riposte</b>, or roll through.'; }
+  else if (hintStage === 1 && hintT > 7) { hintStage = 2; hintT = 0; h.innerHTML = isTouch ? 'Orbs grow you · <span style="color:#ff9a5c">glowing edges</span> fall' : 'Grab orbs to grow. <span style="color:#ff9a5c">Glowing edges</span> are about to fall: knock foes off them!'; }
   else if (hintStage === 2 && hintT > 7) { h.style.opacity = 0; if (hintT > 7.6) h.classList.add('hidden'); }
 }
 
