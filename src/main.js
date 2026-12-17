@@ -36,6 +36,11 @@ const mm = $('minimap'), mctx = mm.getContext('2d');
 
 // ---------- state ----------
 const COSMETICS = { weapons: Object.keys(WEAPONS), outfits: Object.keys(OUTFITS) };
+// ?daily=YYYY-MM-DD previews another day's daily arena (for testing); otherwise today.
+function dailyDate() {
+  const m = /[?&]daily=(\d{4})-(\d{2})-(\d{2})/.exec(location.search);
+  return m ? new Date(+m[1], +m[2] - 1, +m[3]) : new Date();
+}
 const pickLayout = () => (save.arena === 'random' || !LAYOUTS[save.arena] ? LAYOUT_IDS[Math.floor(Math.random() * LAYOUT_IDS.length)] : save.arena);
 let world = createWorld({ layout: pickLayout(), diff: save.diff, seed: (Math.random() * 1e9) | 0, noPlayer: true, cosmetics: COSMETICS });
 let mode = 'menu'; // menu | play | pause | dead
@@ -50,7 +55,7 @@ function startGame(fresh, daily) {
   save.name = ($('nameIn').value || '').trim().slice(0, 14);
   persist();
   if (daily) {
-    const d = dailySpec();
+    const d = dailySpec(dailyDate());
     world = createWorld({ layout: d.layout, twist: d.twist, diff: d.diff, seed: d.seed, playerName: save.name || 'You', weapon: save.weapon, outfit: save.outfit, cosmetics: COSMETICS });
     world.dailyKey = d.key;
     setTimeout(() => toast(`★ Daily: ${TWISTS[d.twist].name} — ${TWISTS[d.twist].desc}`), 300);
@@ -61,6 +66,8 @@ function startGame(fresh, daily) {
     respawnPlayer(world);
   }
   cam.x = world.player.x; cam.y = world.player.y;
+  $('tag').classList.toggle('hidden', !world.dailyKey);
+  if (world.dailyKey) $('tag').textContent = `★ Daily · ${TWISTS[world.twist].name}`;
   newFeats = [];
   mode = 'play';
   showScreen(null);
@@ -249,7 +256,7 @@ function refreshMenu() {
   $('featCount').textContent = `${n}/${ACHIEVEMENTS.length}`;
   const b = save.best;
   const parts = ['easy', 'normal', 'hard'].filter((d) => b[d]).map((d) => `${DIFFS[d].name} ${b[d]}`);
-  const dsp = dailySpec();
+  const dsp = dailySpec(dailyDate());
   const db = save.daily[dsp.key];
   $('dailyBtn').innerHTML = `★ Daily: ${LAYOUTS[dsp.layout].name} · ${TWISTS[dsp.twist].name}<small>${db ? 'Today\'s best ' + db : TWISTS[dsp.twist].desc}</small>`;
   $('bestLine').textContent = parts.length ? 'Best might — ' + parts.join(' · ') : 'Tip: parry a swing to earn a double-damage riposte.';

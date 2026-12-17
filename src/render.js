@@ -141,15 +141,21 @@ export function render(ctx, w, W, H, dpr, opts) {
     }
   }
 
-  // orbs
-  for (const o of w.orbs) {
-    if (!inView(o.x, o.y, 20)) continue;
-    const r = o.v >= 8 ? 10 : o.v >= 3 ? 7 : 5;
-    const c = o.v >= 8 ? '#ffcf40' : o.v >= 3 ? '#ff6a7a' : '#7fd8ff';
-    ctx.globalAlpha = 0.25; ctx.fillStyle = c;
-    ctx.beginPath(); ctx.arc(o.x, o.y, r * 2, 0, TAU); ctx.fill();
-    ctx.globalAlpha = 1;
-    ctx.beginPath(); ctx.arc(o.x, o.y, r, 0, TAU); ctx.fill();
+  // orbs: one path per colour for glow and core (cheap with 1000+ orbs)
+  const ORB = [[1, 5, '#7fd8ff'], [3, 7, '#ff6a7a'], [8, 10, '#ffcf40']];
+  for (const [v, r, c] of ORB) {
+    const glow = new Path2D(), core = new Path2D();
+    let any = false;
+    for (const o of w.orbs) {
+      if ((o.v >= 8 ? 8 : o.v >= 3 ? 3 : 1) !== v || !inView(o.x, o.y, 20)) continue;
+      any = true;
+      glow.moveTo(o.x + r * 2, o.y); glow.arc(o.x, o.y, r * 2, 0, TAU);
+      core.moveTo(o.x + r, o.y); core.arc(o.x, o.y, r, 0, TAU);
+    }
+    if (!any) continue;
+    ctx.fillStyle = c;
+    ctx.globalAlpha = 0.25; ctx.fill(glow);
+    ctx.globalAlpha = 1; ctx.fill(core);
   }
 
   // pillars
