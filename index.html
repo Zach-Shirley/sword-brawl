@@ -51,10 +51,12 @@
     </div>
     <p id="arenaDesc" class="muted arenadesc"></p>
     <button id="playBtn" class="primary">FIGHT</button>
+    <button id="dailyBtn" class="daily"></button>
     <div class="row">
       <button id="armoryBtn">Armory</button>
       <button id="featsBtn">Feats <span id="featCount"></span></button>
-      <button id="helpBtn">How to play</button>
+      <button id="recordsBtn">Records</button>
+      <button id="helpBtn">Help</button>
     </div>
     <div class="row small">
       <label><input type="checkbox" id="shakeChk"> Screen shake</label>
@@ -71,6 +73,19 @@
     <canvas id="preview" width="200" height="200"></canvas>
     <div class="seg" id="armTabs"><button data-t="weapons" class="on">Weapons</button><button data-t="outfits">Outfits</button></div>
     <div id="armGrid" class="grid"></div>
+    <button class="back primary">Done</button>
+  </div>
+</div>
+
+<div id="records" class="screen hidden">
+  <div class="panel wide">
+    <h2>Records</h2>
+    <div id="recTop" class="rec"></div>
+    <h3>Best by arena</h3>
+    <div id="recArena" class="statgrid"></div>
+    <h3>Daily bests</h3>
+    <p id="recDaily" class="small"></p>
+    <p id="recTotals" class="muted"></p>
     <button class="back primary">Done</button>
   </div>
 </div>

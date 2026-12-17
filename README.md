@@ -6,6 +6,8 @@ A melee arena .io game for the browser. Wind up, swing, parry and dodge-roll aga
 
 **Arenas:** Classic (open ring), Hollow (a central pit to fall into) and Pillars (solid pillars; a hard knock into one is a wall-slam).
 
+**Daily arena:** one seeded arena per local date (Normal), with a rotating twist: Glass Floor, Heavy Blows, Spike Storm, Feast or Land of Giants. Records keep your top 10 lives, the best per arena and difficulty, and daily bests.
+
 Play: https://zach-shirley.github.io/sword-brawl/
 
 ## Controls

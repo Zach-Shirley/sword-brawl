@@ -110,3 +110,16 @@ test('unknown layout falls back to classic (old saves)', () => {
   assert.equal(createWorld({ layout: undefined, seed: 1 }).layout, 'classic');
   assert.equal(createWorld({ layout: 'nope', seed: 1 }).layout, 'classic');
 });
+
+test('daily spec is stable for a date and twists change the rules', async () => {
+  const { dailySpec, TWISTS } = await import('../src/game.js');
+  const a = dailySpec(new Date(2026, 11, 17)), b = dailySpec(new Date(2026, 11, 17)), c = dailySpec(new Date(2026, 11, 18));
+  assert.deepEqual(a, b);
+  assert.notEqual(a.seed, c.seed);
+  assert.ok(TWISTS[a.twist] && a.twist !== 'none');
+  const feast = createWorld({ twist: 'feast', seed: 2, noPlayer: true });
+  const plain = createWorld({ seed: 2, noPlayer: true });
+  assert.ok(feast.orbs.length > plain.orbs.length * 1.8);
+  const st = createWorld({ twist: 'spikes', seed: 2, noPlayer: true });
+  assert.ok(st.spikes.length > plain.spikes.length);
+});

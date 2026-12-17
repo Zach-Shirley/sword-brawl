@@ -52,6 +52,14 @@ input#nameIn { width: 100%; padding: 12px 14px; font: inherit; font-size: 16px; 
 .arenadesc { margin: 0 0 10px; min-height: 1.2em; }
 .seg button.on { background: rgba(179,38,46,0.45); border-color: #e5484d; }
 button.primary { width: 100%; padding: 15px; border-radius: 14px; background: linear-gradient(180deg, #e5484d, #a3212a); font-size: 20px; font-weight: 900; letter-spacing: 0.08em; box-shadow: 0 4px 0 #5c0f14; margin-bottom: 10px; }
+#menu .panel > button.daily { width: 100%; padding: 9px; border-radius: 14px; margin-bottom: 10px; background: linear-gradient(180deg, rgba(255,212,90,0.22), rgba(255,170,40,0.12)); border: 1px solid rgba(255,212,90,0.6); color: #ffe9a8; font-weight: 800; font-size: 15px; }
+#menu .panel > button.daily small { display: block; font-weight: 400; font-size: 12px; color: #e8d6a8; }
+.rec table { width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 8px; }
+.rec th { color: #a796b2; font-weight: 600; font-size: 11px; text-align: left; padding: 3px; }
+.rec td { white-space: nowrap; padding: 4px 3px; border-top: 1px solid rgba(255,255,255,0.06); text-align: left; }
+h3 { margin: 12px 0 6px; font-size: 15px; color: #d8c8e2; }
+p.small { font-size: 13px; line-height: 1.6; }
+#deadFeats .newrec { color: #ffe9a8; font-weight: 700; margin-bottom: 6px; font-size: 14px; }
 button.primary small { font-size: 11px; font-weight: 500; letter-spacing: 0; opacity: 0.8; }
 button.primary:active { transform: translateY(2px); box-shadow: 0 2px 0 #5c0f14; }
 .panel > button:not(.primary), .row button { padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12); font-weight: 600; }

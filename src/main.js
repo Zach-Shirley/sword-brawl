@@ -1,4 +1,4 @@
-import { createWorld, stepWorld, respawnPlayer, statsFor, leaderboard, DT, TAU, angDiff, DIFFS, LAYOUTS, LAYOUT_IDS } from './game.js';
+import { createWorld, stepWorld, respawnPlayer, statsFor, leaderboard, DT, TAU, angDiff, DIFFS, LAYOUTS, LAYOUT_IDS, TWISTS, dailySpec } from './game.js';
 import { render, drawMinimap, fx, spawnParts, floatText, updateFx, cam, drawFighterPublic } from './render.js';
 import { WEAPONS, OUTFITS, ACHIEVEMENTS } from './data.js';
 import { initAudio, setMuted, sfx, audio } from './audio.js';
@@ -8,11 +8,11 @@ const KEY = ID + '.save';
 const $ = (id) => document.getElementById(id);
 
 // ---------- save ----------
-const DEFAULT_SAVE = { v: 1, name: '', diff: 'normal', arena: 'classic', shake: true, muted: false, weapon: 'sword', outfit: 'recruit', ach: {}, totals: { lives: 0, orbs: 0, kos: 0, ringouts: 0, parries: 0 }, best: {}, seenHelp: false };
+const DEFAULT_SAVE = { v: 1, name: '', diff: 'normal', arena: 'classic', shake: true, muted: false, weapon: 'sword', outfit: 'recruit', ach: {}, totals: { lives: 0, orbs: 0, kos: 0, ringouts: 0, parries: 0 }, best: {}, records: [], arenaBest: {}, daily: {}, seenHelp: false };
 function loadSave() {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
-    if (raw && typeof raw === 'object') return { ...DEFAULT_SAVE, ...raw, totals: { ...DEFAULT_SAVE.totals, ...(raw.totals || {}) }, ach: { ...(raw.ach || {}) }, best: { ...(raw.best || {}) } };
+    if (raw && typeof raw === 'object') return { ...DEFAULT_SAVE, ...raw, totals: { ...DEFAULT_SAVE.totals, ...(raw.totals || {}) }, ach: { ...(raw.ach || {}) }, best: { ...(raw.best || {}) }, records: Array.isArray(raw.records) ? raw.records : [], arenaBest: { ...(raw.arenaBest || {}) }, daily: { ...(raw.daily || {}) } };
   } catch (e) { /* ignore */ }
   return structuredClone(DEFAULT_SAVE);
 }
@@ -45,11 +45,16 @@ const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in win
 if (isTouch) document.body.classList.add('touch');
 window.__sb = { get world() { return world; }, get mode() { return mode; }, save, fx, cam };
 
-function startGame(fresh) {
+function startGame(fresh, daily) {
   initAudio();
   save.name = ($('nameIn').value || '').trim().slice(0, 14);
   persist();
-  if (fresh || !world.player || world.diff !== save.diff) {
+  if (daily) {
+    const d = dailySpec();
+    world = createWorld({ layout: d.layout, twist: d.twist, diff: d.diff, seed: d.seed, playerName: save.name || 'You', weapon: save.weapon, outfit: save.outfit, cosmetics: COSMETICS });
+    world.dailyKey = d.key;
+    setTimeout(() => toast(`★ Daily: ${TWISTS[d.twist].name} — ${TWISTS[d.twist].desc}`), 300);
+  } else if (fresh || !world.player || (!world.dailyKey && world.diff !== save.diff)) {
     world = createWorld({ layout: pickLayout(), diff: save.diff, seed: (Math.random() * 1e9) | 0, playerName: save.name || 'You', weapon: save.weapon, outfit: save.outfit, cosmetics: COSMETICS });
   } else {
     world.player.weapon = save.weapon; world.player.outfit = save.outfit; world.player.name = save.name || 'You';
@@ -65,7 +70,7 @@ function startGame(fresh) {
 }
 
 function showScreen(id) {
-  for (const s of ['menu', 'armory', 'feats', 'help', 'pause', 'dead']) $(s).classList.toggle('hidden', s !== id);
+  for (const s of ['menu', 'armory', 'feats', 'help', 'pause', 'dead', 'records']) $(s).classList.toggle('hidden', s !== id);
 }
 
 // ---------- first-minute hint ----------
@@ -244,6 +249,9 @@ function refreshMenu() {
   $('featCount').textContent = `${n}/${ACHIEVEMENTS.length}`;
   const b = save.best;
   const parts = ['easy', 'normal', 'hard'].filter((d) => b[d]).map((d) => `${DIFFS[d].name} ${b[d]}`);
+  const dsp = dailySpec();
+  const db = save.daily[dsp.key];
+  $('dailyBtn').innerHTML = `★ Daily: ${LAYOUTS[dsp.layout].name} · ${TWISTS[dsp.twist].name}<small>${db ? 'Today\'s best ' + db : TWISTS[dsp.twist].desc}</small>`;
   $('bestLine').textContent = parts.length ? 'Best might — ' + parts.join(' · ') : 'Tip: parry a swing to earn a double-damage riposte.';
   syncChecks();
 }
@@ -253,6 +261,19 @@ for (const b of $('arenaSeg').children) b.onclick = () => {
   if (save.arena !== 'random' && world.layout !== save.arena) world = createWorld({ layout: save.arena, diff: save.diff, seed: (Math.random() * 1e9) | 0, noPlayer: true, cosmetics: COSMETICS });
 };
 $('playBtn').onclick = () => startGame(true);
+$('dailyBtn').onclick = () => startGame(true, true);
+$('recordsBtn').onclick = () => { showScreen('records'); renderRecords(); };
+function renderRecords() {
+  const rows = save.records.map((r, i) => `<tr><td>${i + 1}</td><td><b>${r.m}</b></td><td>${r.k}</td><td>${r.r}</td><td style="white-space:normal">${r.dl ? "★ " : ""}${LAYOUTS[r.l] ? LAYOUTS[r.l].name : r.l}${r.tw && r.tw !== 'none' ? ' · ' + TWISTS[r.tw].name : ''}</td><td>${DIFFS[r.d] ? DIFFS[r.d].name : r.d}</td><td>${r.at.slice(5)}</td></tr>`).join('');
+  $('recTop').innerHTML = rows ? `<table><tr><th>#</th><th>Might</th><th>KO</th><th>Ring</th><th>Arena</th><th>Diff</th><th>Date</th></tr>${rows}</table>` : '<p class="muted">No lives recorded yet.</p>';
+  const ab = [];
+  for (const d of ['easy', 'normal', 'hard']) for (const l of LAYOUT_IDS) ab.push(`<div><b>${save.arenaBest[d + ':' + l] || '-'}</b>${LAYOUTS[l].name} · ${DIFFS[d].name}</div>`);
+  $('recArena').innerHTML = ab.join('');
+  const days = Object.keys(save.daily).sort().reverse().slice(0, 7);
+  $('recDaily').innerHTML = days.length ? days.map((k) => `<span>${k.slice(5)}: <b>${save.daily[k]}</b></span>`).join(' · ') : '<span class="muted">Play the daily arena to start a streak of bests.</span>';
+  const t = save.totals;
+  $('recTotals').textContent = `${t.lives} lives · ${t.kos} knockouts · ${t.ringouts} ring-outs · ${t.parries} parries · ${t.orbs} orbs`;
+}
 $('againBtn').onclick = () => startGame(false);
 $('menuBtn').onclick = () => toMenu();
 $('armoryBtn').onclick = () => { showScreen('armory'); renderArmory(); };
@@ -305,7 +326,7 @@ function renderFeats() {
 // ---------- achievements ----------
 function checkFeats() {
   const p = world.player; if (!p) return;
-  const ctxA = { diff: world.diff, totals: save.totals };
+  const ctxA = { diff: world.diff, totals: save.totals, daily: !!world.dailyKey };
   for (const a of ACHIEVEMENTS) {
     if (save.ach[a.id]) continue;
     if (a.check(p.rs, ctxA)) {
@@ -331,6 +352,25 @@ function endLife(ev, cause) {
   save.totals.lives++; save.totals.orbs += rs.orbs; save.totals.kos += rs.kos; save.totals.ringouts += rs.ringouts; save.totals.parries += rs.parries;
   const best = Math.floor(rs.maxMass);
   save.best[world.diff] = Math.max(save.best[world.diff] || 0, best);
+  const ak = `${world.diff}:${world.layout}`;
+  const arenaRecord = best > (save.arenaBest[ak] || 0) && rs.time > 5;
+  if (rs.time > 5) save.arenaBest[ak] = Math.max(save.arenaBest[ak] || 0, best);
+  let dailyNote = '';
+  if (world.dailyKey) {
+    const prev = save.daily[world.dailyKey] || 0;
+    if (best > prev) save.daily[world.dailyKey] = best;
+    dailyNote = best > prev ? `★ New daily best: ${best}` : `★ Daily best today: ${prev}`;
+    const keys = Object.keys(save.daily).sort();
+    while (keys.length > 14) delete save.daily[keys.shift()];
+  }
+  const entry = { m: best, k: rs.kos, r: rs.ringouts, p: rs.parries, t: Math.round(rs.time), d: world.diff, l: world.layout, tw: world.twist, dl: !!world.dailyKey, at: new Date().toISOString().slice(0, 10) };
+  let topRank = 0;
+  if (rs.time > 5) {
+    save.records.push(entry);
+    save.records.sort((a, b) => b.m - a.m);
+    save.records = save.records.slice(0, 10);
+    topRank = save.records.indexOf(entry) + 1;
+  }
   checkFeats(); // totals-based feats
   persist();
   if (cause === 'quit') return;
@@ -342,7 +382,8 @@ function endLife(ev, cause) {
     ['Best might', best], ['Knockouts', rs.kos], ['Best rank', rs.bestRank > 90 ? '-' : '#' + rs.bestRank],
     ['Parries', rs.parries], ['Ring-outs', rs.ringouts], ['Time', `${mins}:${String(secs).padStart(2, '0')}`],
   ].map(([k, v]) => `<div><b>${v}</b>${k}</div>`).join('');
-  $('deadFeats').innerHTML = newFeats.map((a) => `<div class="newfeat">🏆 <b>${a.name}</b> — ${a.desc}</div>`).join('');
+  const notes = [dailyNote, topRank === 1 && save.records.length > 1 ? '🏅 New all-time record!' : topRank ? `🏅 Records: #${topRank}` : '', !topRank && arenaRecord ? `Best on ${LAYOUTS[world.layout].name} (${DIFFS[world.diff].name})` : ''].filter(Boolean);
+  $('deadFeats').innerHTML = notes.map((n) => `<div class="newrec">${n}</div>`).join('') + newFeats.map((a) => `<div class="newfeat">🏆 <b>${a.name}</b> — ${a.desc}</div>`).join('');
   spectate = killer && killer.alive ? killer : null;
   setTimeout(() => { if (mode === 'dead') showScreen('dead'); }, 900);
   mode = 'dead';

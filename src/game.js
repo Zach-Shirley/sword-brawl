@@ -21,7 +21,7 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 // Difficulty only changes bot decision quality and arena density, never stats.
 export const DIFFS = {
-  easy: { name: 'Easy', bots: 20, orbs: 420, react: 0.42, parry: 0.1, roll: 0.12, aimErr: 0.34, edge: 0.45, spike: 0.4, punish: 0.2, aggr: 0.45, spacing: 0.2, collapse: [13, 18] },
+  easy: { name: 'Easy', bots: 20, orbs: 420, react: 0.5, parry: 0.05, roll: 0.07, aimErr: 0.42, edge: 0.4, spike: 0.35, punish: 0.12, aggr: 0.3, spacing: 0.12, collapse: [13, 18] },
   normal: { name: 'Normal', bots: 28, orbs: 520, react: 0.33, parry: 0.2, roll: 0.16, aimErr: 0.24, edge: 0.7, spike: 0.65, punish: 0.4, aggr: 0.55, spacing: 0.4, collapse: [10, 15] },
   hard: { name: 'Hard', bots: 36, orbs: 620, react: 0.16, parry: 0.55, roll: 0.32, aimErr: 0.08, edge: 0.95, spike: 0.95, punish: 0.9, aggr: 0.85, spacing: 0.9, collapse: [8, 12] },
 };
@@ -66,7 +66,26 @@ export const LAYOUTS = {
 export const LAYOUT_IDS = Object.keys(LAYOUTS);
 export const SLAM_SPEED = 380;
 
-export function createWorld({ layout = 'classic', diff = 'normal', seed = 1, playerName = 'You', weapon = 'sword', outfit = 'recruit', cosmetics = null, noPlayer = false } = {}) {
+// Daily twists: small rule changes for the daily arena.
+export const TWISTS = {
+  none: { name: 'No twist', desc: '' },
+  glass: { name: 'Glass Floor', desc: 'The edge crumbles twice as often.', collapse: 0.5 },
+  heavy: { name: 'Heavy Blows', desc: 'Every hit knocks 50% farther.', kb: 1.5 },
+  spikes: { name: 'Spike Storm', desc: 'Twice the spike pads.', spikes: 2 },
+  feast: { name: 'Feast', desc: 'Twice the orbs.', orbs: 2 },
+  giants: { name: 'Land of Giants', desc: 'Rivals start much bigger.', botMass: 2.2 },
+};
+export const TWIST_IDS = Object.keys(TWISTS).filter((k) => k !== 'none');
+
+export function dailySpec(date = new Date()) {
+  const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  let h = 2166136261;
+  for (const c of key) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); }
+  const r = mulberry(h >>> 0);
+  return { key, seed: h >>> 0, layout: LAYOUT_IDS[Math.floor(r() * LAYOUT_IDS.length)], twist: TWIST_IDS[Math.floor(r() * TWIST_IDS.length)], diff: 'normal' };
+}
+
+export function createWorld({ twist = 'none', layout = 'classic', diff = 'normal', seed = 1, playerName = 'You', weapon = 'sword', outfit = 'recruit', cosmetics = null, noPlayer = false } = {}) {
   const D = DIFFS[diff] || DIFFS.normal;
   const rand = mulberry(seed);
   const w = {
@@ -76,6 +95,7 @@ export function createWorld({ layout = 'classic', diff = 'normal', seed = 1, pla
     collapseT: 6 + rand() * 4,
     player: null, cosmetics,
     layout: LAYOUTS[layout] ? layout : 'classic', pit: 0, pillars: [],
+    twist: TWISTS[twist] ? twist : 'none', mod: { kb: 1, collapse: 1, spikes: 1, orbs: 1, botMass: 1, ...TWISTS[twist] },
   };
   const L = LAYOUTS[w.layout];
   w.pit = L.pit;
@@ -87,7 +107,7 @@ export function createWorld({ layout = 'classic', diff = 'normal', seed = 1, pla
     }
   }
   // spike pads
-  const nSp = Math.round((diff === 'easy' ? 7 : diff === 'hard' ? 11 : 9) * L.spikes);
+  const nSp = Math.round((diff === 'easy' ? 7 : diff === 'hard' ? 11 : 9) * L.spikes * w.mod.spikes);
   for (let i = 0; i < nSp; i++) {
     for (let tries = 0; tries < 40; tries++) {
       const a = rand() * TAU, d = Math.max(320, w.pit + 260) + rand() * (ARENA_R - BAND - 200 - Math.max(320, w.pit + 260));
@@ -98,10 +118,10 @@ export function createWorld({ layout = 'classic', diff = 'normal', seed = 1, pla
       }
     }
   }
-  for (let i = 0; i < D.orbs; i++) spawnOrb(w);
+  for (let i = 0; i < Math.round(D.orbs * w.mod.orbs); i++) spawnOrb(w);
   if (!noPlayer) w.player = addFighter(w, { name: playerName, isPlayer: true, weapon, outfit });
   for (let i = 0; i < D.bots; i++) {
-    const m = START_MASS + Math.floor(Math.pow(rand(), 2.2) * 700);
+    const m = START_MASS + Math.floor(Math.pow(rand(), 2.2) * 700 * w.mod.botMass);
     addFighter(w, { name: NAMES[i % NAMES.length], mass: m });
   }
   return w;
@@ -390,7 +410,7 @@ function resolveHit(w, a, t, S) {
   const hurt = 1 - clamp(t.hp / TS.maxHp, 0, 1); // the more hurt, the farther you fly
   a.rs.hits++; a.rs.dmg += dmg;
   const ratio = Math.sqrt((a.mass + 80) / (t.mass + 80));
-  const k = 480 * clamp(ratio, 0.5, 2.2) * (rip ? 1.5 : 1) * (1 + 2.6 * hurt * hurt);
+  const k = w.mod.kb * 480 * clamp(ratio, 0.5, 2.2) * (rip ? 1.5 : 1) * (1 + 2.6 * hurt * hurt);
   const ang = Math.atan2(t.y - a.y, t.x - a.x);
   t.kx += Math.cos(ang) * k; t.ky += Math.sin(ang) * k;
   let stun = (rip ? 0.32 : 0.17) * clamp(ratio * ratio, 0.3, 1.3);
@@ -631,7 +651,7 @@ export function stepWorld(w, dt = DT) {
   const active = w.sectors.filter((s) => s.s !== 0).length;
   if (w.collapseT <= 0) {
     const [lo, hi] = w.D.collapse;
-    w.collapseT = lo + w.rand() * (hi - lo);
+    w.collapseT = (lo + w.rand() * (hi - lo)) * w.mod.collapse;
     if (active < 5) {
       const solid = w.sectors.map((s, i) => (s.s === 0 ? i : -1)).filter((i) => i >= 0);
       const i = solid[Math.floor(w.rand() * solid.length)];
@@ -709,7 +729,7 @@ export function stepWorld(w, dt = DT) {
   if (((w.t * 60) | 0) % 30 === 0) {
     for (let i = orbs.length - 1; i >= 0; i--) { const o = orbs[i]; if (Math.hypot(o.x, o.y) > effR(w, Math.atan2(o.y, o.x))) orbs.splice(i, 1); }
   }
-  const target = w.D.orbs;
+  const target = Math.round(w.D.orbs * w.mod.orbs);
   let n = 0;
   while (orbs.length < target && n < 4) { spawnOrb(w); n++; }
 
