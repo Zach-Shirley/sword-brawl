@@ -28,6 +28,7 @@ export const OUTFITS = {
   mason: { name: 'Stonewarden', body: '#8a8095', trim: '#3d3646', helm: 'crest', plume: '#c9b8d3', ach: 'slammer' },
   dawn: { name: 'Dawnguard', body: '#f4a259', trim: '#5b2a86', helm: 'crown', plume: null, ach: 'dawn' },
   hillcrown: { name: 'Hillcrown', body: '#2f6f5e', trim: '#ffd45a', helm: 'crown', plume: null, ach: 'hillking' },
+  vanguard: { name: 'Vanguard', body: '#2d5fa8', trim: '#cfe4ff', helm: 'crest', plume: '#5bb4ff', ach: 'teamwin' },
   storm: { name: 'Stormcaller', body: '#3d5a80', trim: '#98c1d9', helm: 'horns', plume: '#e0fbfc', ach: 'heavy2' },
 };
 
@@ -56,6 +57,7 @@ export const ACHIEVEMENTS = [
   { id: 'dawn', name: 'Daily Grind', desc: 'Reach 300 might in a daily arena.', check: (r, c) => !!c.daily && r.maxMass >= 300 },
   { id: 'bridgetroll', name: 'Bridge Troll', desc: 'Ring-out 2 foes into the Moat in one life.', check: (r) => (r.moatKos || 0) >= 2 },
   { id: 'hillking', name: 'King of the Hill', desc: 'Win a Hill match on Normal or Hard.', check: (r, c) => !!c.hillWin },
+  { id: 'teamwin', name: 'Banner Bearer', desc: 'Win a Team Brawl on Normal or Hard.', check: (r, c) => !!c.teamWin },
   { id: 'veteran', name: 'Veteran', desc: 'Play 25 lives.', check: (r, c) => c.totals.lives >= 25 },
   { id: 'collector', name: 'Collector', desc: 'Collect 2,000 orbs in total.', check: (r, c) => c.totals.orbs + r.orbs >= 2000 },
 ];

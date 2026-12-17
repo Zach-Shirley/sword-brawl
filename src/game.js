@@ -11,6 +11,7 @@ export function mulberry(seed) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
+export const ally = (a, b) => a.team >= 0 && a.team === b.team;
 export const angDiff = (a, b) => {
   let d = (b - a) % TAU;
   if (d > Math.PI) d -= TAU;
@@ -69,6 +70,10 @@ const DAILY_OLD = ['classic', 'hollow', 'pillars'];
 
 // King of the Hill: a 3-minute match. Stand in the hill to score; alone you score triple.
 export const HILL = { dur: 180, r: 240, move: 36, warn: 6, alone: 3, shared: 1 };
+// Team Brawl: Blue (yours) vs Red. First team to the target knockouts, or the leader at the bell.
+export const TEAM = { dur: 180, target: { easy: 25, normal: 40, hard: 50 }, names: ['Blue', 'Red'] };
+// Easy only: a weak stumble off the Moat's lip is caught at the ledge; a real knock still sends you in.
+export const LEDGE_CATCH = 300;
 export const LAYOUT_IDS = Object.keys(LAYOUTS);
 export const SLAM_SPEED = 380;
 
@@ -126,12 +131,16 @@ export function createWorld({ twist = 'none', layout = 'classic', diff = 'normal
       }
     }
   }
+  if (mode === 'team') w.team = { score: [0, 0], over: false, winner: -1, target: TEAM.target[diff] || 40 };
   if (mode === 'koth') { w.koth = { hill: null, next: null, moveT: HILL.move, over: false, king: 0, count: 0 }; w.koth.hill = pickHill(w, null, true); }
   for (let i = 0; i < Math.round(D.orbs * w.mod.orbs); i++) spawnOrb(w);
-  if (!noPlayer) w.player = addFighter(w, { name: playerName, isPlayer: true, weapon, outfit });
-  for (let i = 0; i < D.bots; i++) {
+  if (!noPlayer) w.player = addFighter(w, { name: playerName, isPlayer: true, weapon, outfit, team: 0 });
+  // teams: equal sides, the player counts for Blue
+  const nb = w.team && !noPlayer ? D.bots - 1 : D.bots;
+  for (let i = 0; i < nb; i++) {
     const m = START_MASS + Math.floor(Math.pow(rand(), 2.2) * 700 * w.mod.botMass);
-    addFighter(w, { name: NAMES[i % NAMES.length], mass: m });
+    const team = w.team ? (noPlayer ? i % 2 : i < Math.floor(D.bots / 2) - 1 ? 0 : 1) : -1;
+    addFighter(w, { name: NAMES[i % NAMES.length], mass: m, team });
   }
   return w;
 }
@@ -224,7 +233,7 @@ export function addFighter(w, o) {
     state: 'idle', st: 0, stunT: 0, swingDir: 1, swingId: 0, sweep: 0, hitSet: new Set(), swingMult: 1,
     parryCd: 0, rollCd: 0, riposte: 0, freeze: 0, grace: 2.0, regenDelay: 0, spikeCd: 0,
     lastHitBy: 0, lastHitT: -99, rollDx: 0, rollDy: 0, fallT: 0,
-    weapon: o.weapon, outfit: o.outfit, hill: 0, hillT: 0, kingT: 0, mKos: 0, mDeaths: 0,
+    weapon: o.weapon, outfit: o.outfit, team: o.team ?? -1, hill: 0, hillT: 0, kingT: 0, mKos: 0, mDeaths: 0,
     input: { mx: 0, my: 0, aim: 0, swing: false, parry: false, roll: false },
     buf: { swing: 0, parry: 0, roll: 0 },
     rs: newRoundStats(), brain: null, skill: null,
@@ -386,6 +395,11 @@ function step(w, f, dt) {
       if (into > 0) { f.kx += nx * into * 1.3; f.ky += ny * into * 1.3; }
     }
   }
+  if (w.moat && w.diff === 'easy' && d <= effR(w, Math.atan2(f.y, f.x)) && f.state !== 'roll' && inHole(w, f.x, f.y) && Math.hypot(f.kx, f.ky) < LEDGE_CATCH) {
+    // Easy: catch a stumble at the nearer lip
+    const m = w.moat, inner = d < (m.r0 + m.r1) / 2, r = inner ? m.r0 - 1 : m.r1 + 1;
+    f.x = (f.x / d) * r; f.y = (f.y / d) * r; f.kx = f.ky = 0;
+  }
   if ((d > effR(w, Math.atan2(f.y, f.x)) || inHole(w, f.x, f.y)) && f.state !== 'roll') {
     f.state = 'fall'; f.fallT = 0;
     w.events.push({ type: 'fall', f });
@@ -409,7 +423,7 @@ function step(w, f, dt) {
 function sweepHits(w, f, S, p0, p1) {
   const start = f.face - f.swingDir * ARC / 2;
   for (const t of w.fighters) {
-    if (t === f || !t.alive || t.state === 'fall' || f.hitSet.has(t.id)) continue;
+    if (t === f || !t.alive || t.state === 'fall' || f.hitSet.has(t.id) || ally(f, t)) continue;
     const dx = t.x - f.x, dy = t.y - f.y, dist = Math.hypot(dx, dy);
     const tr = statsFor(t.mass).r;
     if (dist - tr > S.reach) continue;
@@ -465,6 +479,7 @@ function kill(w, t, cause, byF) {
   if (!t.alive) return;
   let by = byF || null;
   if (!by && t.lastHitBy && w.t - t.lastHitT < 4) by = w.fighters.find((f) => f.id === t.lastHitBy && f.alive) || null;
+  if (by && ally(by, t)) by = null;
   t.alive = false; t.deadT = 0; t.state = 'dead'; t.mDeaths++;
   const S = statsFor(t.mass);
   if (cause !== 'fall') {
@@ -496,6 +511,12 @@ function kill(w, t, cause, byF) {
     if (cause === 'riposte') by.rs.riposteKos++;
     by.rs.maxMass = Math.max(by.rs.maxMass, by.mass);
   }
+  if (w.team && !w.team.over && t.team >= 0) {
+    // every knockout scores for the other side, ring-outs off the crumbling edge included
+    const side = 1 - t.team;
+    w.team.score[side]++;
+    if (w.team.score[side] >= w.team.target) { w.team.over = true; w.team.winner = side; w.events.push({ type: 'teamEnd' }); }
+  }
   w.events.push({ type: 'ko', f: t, by, cause, x: t.x, y: t.y, mass: t.mass, r: S.r });
 }
 
@@ -525,7 +546,7 @@ function botThink(w, f, dt) {
   // perceive threats: enemies winding up at me
   let threatened = null;
   for (const e of w.fighters) {
-    if (e === f || !e.alive || e.state !== 'windup') continue;
+    if (e === f || !e.alive || e.state !== 'windup' || ally(e, f)) continue;
     const ES = statsFor(e.mass);
     const dx = f.x - e.x, dy = f.y - e.y, dist = Math.hypot(dx, dy);
     if (dist - S.r > ES.reach + 30) continue;
@@ -565,7 +586,7 @@ function botThink(w, f, dt) {
   // choose target
   let tgt = null, best = -1e9;
   for (const e of w.fighters) {
-    if (e === f || !e.alive || e.state === 'fall' || e.grace > 0) continue;
+    if (e === f || !e.alive || e.state === 'fall' || e.grace > 0 || ally(e, f)) continue;
     const dist = Math.hypot(e.x - f.x, e.y - f.y);
     if (dist > range && !(e.lastHitBy === f.id && w.t - e.lastHitT < 2) && !(f.lastHitBy === e.id && w.t - f.lastHitT < 3 && dist < 450)) continue;
     const ratio = e.mass / f.mass;
@@ -860,6 +881,11 @@ export function stepWorld(w, dt = DT) {
     if (f.mass > 600) f.mass -= f.mass * 0.0025 * dt;
   }
   if (w.koth) stepHill(w, dt);
+  if (w.team && !w.team.over && w.t >= TEAM.dur) {
+    const [a, b] = w.team.score;
+    w.team.over = true; w.team.winner = a > b ? 0 : b > a ? 1 : -1;
+    w.events.push({ type: 'teamEnd' });
+  }
   // player's best rank
   if (w.player && w.player.alive) {
     const p = w.player;

@@ -42,7 +42,8 @@
     <input id="nameIn" maxlength="14" placeholder="Your name" autocomplete="off" spellcheck="false">
     <div class="seg" id="modeSeg">
       <button data-m="brawl">Brawl<small>grow, survive</small></button>
-      <button data-m="koth">King of the Hill<small>3-min match</small></button>
+      <button data-m="koth">Hill<small>hold the circle</small></button>
+      <button data-m="team">Team<small>Blue vs Red</small></button>
     </div>
     <div class="seg" id="diffSeg">
       <button data-d="easy">Easy<small>20 bots</small></button>
@@ -92,6 +93,8 @@
     <div id="recArena" class="statgrid"></div>
     <h3>King of the Hill</h3>
     <p id="recHill" class="small"></p>
+    <h3>Team Brawl</h3>
+    <p id="recTeam" class="small"></p>
     <h3>Daily bests</h3>
     <p id="recDaily" class="small"></p>
     <p id="recTotals" class="muted"></p>
@@ -121,6 +124,7 @@
       <li><b>Arenas:</b> Classic is an open ring. Hollow has a pit in the middle you can fall into. Pillars are solid: a hard knock into one is a wall-slam that hurts and stuns.</li>
       <li><b>Moat:</b> an island ringed by a chasm. Cross on the four bridges, and knock foes off them.</li>
       <li><b>King of the Hill:</b> a 3-minute match. Stand in the gold circle to score: 3 points a second alone, 1 when it's shared. The hill moves every 36 seconds; a dashed ring shows where it goes next. You respawn after a knockout and keep your points.</li>
+      <li><b>Team Brawl:</b> you fight for Blue against Red. Teammates (blue rings) can't hurt each other. Every knockout scores for the other side; first to the target (25 Easy, 40 Normal, 50 Hard), or the leader after 3 minutes, wins.</li>
       <li>P / Esc pauses. Feats unlock looks in the Armory.</li>
     </ul>
     <button class="back primary">Got it</button>

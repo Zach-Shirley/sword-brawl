@@ -126,7 +126,7 @@ test('daily spec is stable for a date and twists change the rules', async () => 
 
 test('Moat: the chasm is a fall, a bridge is safe', async () => {
   const { inHole } = await import('../src/game.js');
-  const w = createWorld({ layout: 'moat', diff: 'easy', seed: 4 });
+  const w = createWorld({ layout: 'moat', diff: 'normal', seed: 4 });
   const m = w.moat, a = m.bridges[0], mid = (m.r0 + m.r1) / 2;
   assert.ok(!inHole(w, Math.cos(a) * mid, Math.sin(a) * mid)); // on a bridge
   const off = a + Math.PI / 4;
@@ -167,4 +167,41 @@ test('daily arenas for days before Moat existed are unchanged', async () => {
   // recorded before Moat was added
   assert.equal(dailySpec(new Date(2026, 11, 17)).layout, 'pillars');
   assert.equal(dailySpec(new Date(2026, 11, 17)).twist, 'giants');
+});
+
+test('Team Brawl: even sides, no friendly hits, knockouts score for the other side', async () => {
+  const { TEAM } = await import('../src/game.js');
+  const w = createWorld({ diff: 'normal', seed: 6, mode: 'team' });
+  const blue = w.fighters.filter((f) => f.team === 0).length, red = w.fighters.filter((f) => f.team === 1).length;
+  assert.equal(blue, red); assert.equal(blue + red, DIFFS.normal.bots);
+  assert.equal(w.player.team, 0);
+  // a teammate's swing passes through
+  const p = w.player, mate = w.fighters.find((f) => f.team === 0 && f !== p), foe = w.fighters.find((f) => f.team === 1);
+  w.fighters = [p, mate, foe]; w.spikes = []; w.orbs = []; w.D = { ...w.D, orbs: 0 };
+  for (const f of [mate, foe]) { f.brain = null; f.input = { mx: 0, my: 0, aim: 0, swing: false, parry: false, roll: false }; f.grace = 0; }
+  p.grace = 0; p.x = 0; p.y = 0; mate.x = 50; mate.y = 0; foe.x = 0; foe.y = 400; mate.mass = 10; mate.hp = statsFor(10).maxHp;
+  const hp0 = mate.hp;
+  p.input.aim = 0; p.input.swing = true;
+  for (let i = 0; i < 40; i++) { stepWorld(w); p.input.swing = false; }
+  assert.equal(mate.hp, hp0);
+  // a red knockout scores for Blue
+  foe.hp = 1; foe.x = 50; foe.y = 0; mate.x = 0; mate.y = 400; p.input.swing = true;
+  for (let i = 0; i < 60; i++) { stepWorld(w); p.input.swing = false; }
+  assert.equal(w.team.score[0], 1);
+  assert.equal(w.team.target, TEAM.target.normal);
+});
+
+test('Easy Moat: a stumble off the lip is caught, a hard knock is not', async () => {
+  const run = (kick) => {
+    const w = createWorld({ layout: 'moat', diff: 'easy', seed: 4 });
+    const p = w.player, m = w.moat, off = m.bridges[0] + Math.PI / 4;
+    w.fighters = [p]; w.spikes = []; p.grace = 0;
+    p.x = Math.cos(off) * (m.r0 - 20); p.y = Math.sin(off) * (m.r0 - 20);
+    p.input.mx = Math.cos(off); p.input.my = Math.sin(off); p.kx = Math.cos(off) * kick; p.ky = Math.sin(off) * kick;
+    let fell = false;
+    for (let i = 0; i < 90; i++) { stepWorld(w); if (w.events.some((e) => e.type === 'fall')) fell = true; w.events.length = 0; p.input.mx = p.input.my = 0; }
+    return fell;
+  };
+  assert.equal(run(0), false);
+  assert.equal(run(900), true);
 });

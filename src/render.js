@@ -84,7 +84,7 @@ export function render(ctx, w, W, H, dpr, opts) {
     ctx.beginPath(); ctx.arc(0, 0, 150, 0, TAU); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(-90, -90); ctx.lineTo(90, 90); ctx.moveTo(90, -90); ctx.lineTo(-90, 90); ctx.stroke();
   }
-  if (w.moat) drawMoat(ctx, w.moat);
+  if (w.moat) drawMoat(ctx, w.moat, w.t);
   if (w.koth) drawHill(ctx, w);
   // edge sectors
   const sw = TAU / SECTORS;
@@ -252,10 +252,15 @@ function drawFighter(ctx, w, f, opts) {
   ctx.translate(f.x, f.y);
   ctx.scale(scale, scale);
   if (f.state === 'fall') ctx.rotate(f.fallT * 8);
+  if (f.team >= 0) {
+    ctx.strokeStyle = f.team === 0 ? 'rgba(91,180,255,0.85)' : 'rgba(255,90,90,0.85)';
+    ctx.lineWidth = Math.max(5, r * 0.14); ctx.beginPath(); ctx.arc(0, 0, r + ctx.lineWidth, 0, TAU); ctx.stroke();
+  }
   // telegraph
   if (f.state === 'windup') {
     const k = Math.min(1, f.st / f.swingWind);
-    ctx.fillStyle = f.isPlayer ? `rgba(255,255,255,${0.05 + 0.12 * k})` : `rgba(255,60,60,${0.06 + 0.2 * k})`;
+    const friend = f.isPlayer || (w.player && f.team >= 0 && f.team === w.player.team);
+    ctx.fillStyle = friend ? `rgba(255,255,255,${0.05 + 0.12 * k})` : `rgba(255,60,60,${0.06 + 0.2 * k})`;
     if (f.swingMult > 1) ctx.fillStyle = `rgba(255,210,60,${0.1 + 0.25 * k})`;
     ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, S.reach, f.face - ARC / 2, f.face + ARC / 2); ctx.closePath(); ctx.fill();
   }
@@ -403,7 +408,7 @@ function drawLabel(ctx, w, f, z, opts, part) {
   ctx.lineWidth = 4 / z; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.lineJoin = 'round';
   const label = (opts.crown === f.id ? '♛ ' : '') + f.name;
   ctx.strokeText(label, f.x, y);
-  ctx.fillStyle = f.isPlayer ? '#ffe9a8' : '#e8e2ee';
+  ctx.fillStyle = f.isPlayer ? '#ffe9a8' : f.team === 0 ? '#9fd4ff' : f.team === 1 ? '#ffaaaa' : '#e8e2ee';
   ctx.fillText(label, f.x, y);
     return;
   }
@@ -416,7 +421,7 @@ function drawLabel(ctx, w, f, z, opts, part) {
   }
 }
 
-function drawMoat(ctx, m) {
+function drawMoat(ctx, m, t) {
   ctx.fillStyle = '#07060b';
   ctx.beginPath(); ctx.arc(0, 0, m.r1, 0, TAU); ctx.arc(0, 0, m.r0, 0, TAU, true); ctx.fill('evenodd');
   ctx.strokeStyle = 'rgba(255,120,60,0.4)'; ctx.lineWidth = 6;
@@ -429,6 +434,19 @@ function drawMoat(ctx, m) {
     ctx.stroke();
     ctx.strokeStyle = '#7a6248'; ctx.lineWidth = 7; ctx.beginPath();
     ctx.moveTo(m.r0 - 14, -m.bw); ctx.lineTo(m.r1 + 14, -m.bw); ctx.moveTo(m.r0 - 14, m.bw); ctx.lineTo(m.r1 + 14, m.bw); ctx.stroke();
+    // markers: lantern posts at each end and faint chevrons on the approach, so bridges read from afar
+    const glow = 0.55 + 0.25 * Math.sin(t * 3);
+    for (const x of [m.r0 - 14, m.r1 + 14]) for (const y of [-m.bw, m.bw]) {
+      ctx.fillStyle = `rgba(255,190,90,${glow * 0.25})`; ctx.beginPath(); ctx.arc(x, y, 34, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#3a2a1c'; ctx.beginPath(); ctx.arc(x, y, 13, 0, TAU); ctx.fill();
+      ctx.fillStyle = `rgba(255,205,110,${glow})`; ctx.beginPath(); ctx.arc(x, y, 7, 0, TAU); ctx.fill();
+    }
+    ctx.strokeStyle = 'rgba(255,205,110,0.22)'; ctx.lineWidth = 10; ctx.lineJoin = 'round';
+    ctx.beginPath();
+    for (const [x0, dir] of [[m.r0 - 70, 1], [m.r0 - 150, 1], [m.r1 + 70, -1], [m.r1 + 150, -1]]) {
+      ctx.moveTo(x0 - dir * 22, -40); ctx.lineTo(x0 + dir * 10, 0); ctx.lineTo(x0 - dir * 22, 40);
+    }
+    ctx.stroke();
     ctx.restore();
   }
 }
@@ -487,7 +505,7 @@ export function drawMinimap(ctx, w, size, me, crownId) {
   for (const f of w.fighters) {
     if (!f.alive || f === me) continue;
     const big = f.id === crownId;
-    ctx.fillStyle = big ? '#ffd45a' : 'rgba(230,220,240,0.55)';
+    ctx.fillStyle = big ? '#ffd45a' : f.team === 0 ? 'rgba(91,180,255,0.85)' : f.team === 1 ? 'rgba(255,90,90,0.8)' : 'rgba(230,220,240,0.55)';
     ctx.beginPath(); ctx.arc(f.x * s, f.y * s, big ? 3.5 : Math.min(3, 1.2 + Math.sqrt(f.mass) * 0.05), 0, TAU); ctx.fill();
   }
   if (me && me.alive) { ctx.fillStyle = '#5bd4ff'; ctx.beginPath(); ctx.arc(me.x * s, me.y * s, 3.5, 0, TAU); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.stroke(); }

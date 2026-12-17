@@ -8,6 +8,8 @@ A melee arena .io game for the browser. Wind up, swing, parry and dodge-roll aga
 
 **King of the Hill:** a 3-minute match. Stand in the gold circle to score, 3 points a second alone and 1 when it's shared. The hill moves every 36 seconds, and a dashed ring shows where it goes next. You respawn after a knockout and keep your points.
 
+**Team Brawl:** Blue (you) vs Red, equal sides. Teammates can't hurt each other. Every knockout scores for the other side; first to 25/40/50 (Easy/Normal/Hard) or the leader after 3 minutes wins.
+
 **Daily arena:** one seeded arena per local date (Normal), with a rotating twist: Glass Floor, Heavy Blows, Spike Storm, Feast or Land of Giants. Records keep your top 10 lives, the best per arena and difficulty, and daily bests.
 
 Play: https://zach-shirley.github.io/sword-brawl/

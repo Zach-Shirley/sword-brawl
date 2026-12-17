@@ -1,4 +1,4 @@
-import { createWorld, stepWorld, respawnPlayer, statsFor, leaderboard, DT, TAU, angDiff, DIFFS, LAYOUTS, LAYOUT_IDS, TWISTS, dailySpec, HILL } from './game.js';
+import { createWorld, stepWorld, respawnPlayer, statsFor, leaderboard, DT, TAU, angDiff, DIFFS, LAYOUTS, LAYOUT_IDS, TWISTS, dailySpec, HILL, TEAM, ally } from './game.js';
 import { render, drawMinimap, fx, spawnParts, floatText, updateFx, cam, drawFighterPublic } from './render.js';
 import { WEAPONS, OUTFITS, ACHIEVEMENTS } from './data.js';
 import { initAudio, setMuted, sfx, audio } from './audio.js';
@@ -8,11 +8,11 @@ const KEY = ID + '.save';
 const $ = (id) => document.getElementById(id);
 
 // ---------- save ----------
-const DEFAULT_SAVE = { v: 1, name: '', diff: 'normal', arena: 'classic', shake: true, muted: false, weapon: 'sword', outfit: 'recruit', ach: {}, totals: { lives: 0, orbs: 0, kos: 0, ringouts: 0, parries: 0 }, best: {}, records: [], arenaBest: {}, daily: {}, seenHelp: false, playMode: 'brawl', koth: {} };
+const DEFAULT_SAVE = { v: 1, name: '', diff: 'normal', arena: 'classic', shake: true, muted: false, weapon: 'sword', outfit: 'recruit', ach: {}, totals: { lives: 0, orbs: 0, kos: 0, ringouts: 0, parries: 0 }, best: {}, records: [], arenaBest: {}, daily: {}, seenHelp: false, playMode: 'brawl', koth: {}, team: {}, seenMoat: false };
 function loadSave() {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
-    if (raw && typeof raw === 'object') return { ...DEFAULT_SAVE, ...raw, totals: { ...DEFAULT_SAVE.totals, ...(raw.totals || {}) }, ach: { ...(raw.ach || {}) }, best: { ...(raw.best || {}) }, records: Array.isArray(raw.records) ? raw.records : [], arenaBest: { ...(raw.arenaBest || {}) }, daily: { ...(raw.daily || {}) }, koth: { ...(raw.koth || {}) } };
+    if (raw && typeof raw === 'object') return { ...DEFAULT_SAVE, ...raw, totals: { ...DEFAULT_SAVE.totals, ...(raw.totals || {}) }, ach: { ...(raw.ach || {}) }, best: { ...(raw.best || {}) }, records: Array.isArray(raw.records) ? raw.records : [], arenaBest: { ...(raw.arenaBest || {}) }, daily: { ...(raw.daily || {}) }, koth: { ...(raw.koth || {}) }, team: { ...(raw.team || {}) } };
   } catch (e) { /* ignore */ }
   return structuredClone(DEFAULT_SAVE);
 }
@@ -55,9 +55,9 @@ function startGame(fresh, daily) {
   save.name = ($('nameIn').value || '').trim().slice(0, 14);
   persist();
   respawnT = 0; $('banner').classList.add('hidden');
-  if (!daily && save.playMode === 'koth') {
-    world = createWorld({ layout: pickLayout(), diff: save.diff, seed: (Math.random() * 1e9) | 0, playerName: save.name || 'You', weapon: save.weapon, outfit: save.outfit, cosmetics: COSMETICS, mode: 'koth' });
-    setTimeout(() => toast('⛰ Stand in the gold circle to score. Alone = triple points.'), 300);
+  if (!daily && (save.playMode === 'koth' || save.playMode === 'team')) {
+    world = createWorld({ layout: pickLayout(), diff: save.diff, seed: (Math.random() * 1e9) | 0, playerName: save.name || 'You', weapon: save.weapon, outfit: save.outfit, cosmetics: COSMETICS, mode: save.playMode });
+    setTimeout(() => toast(world.koth ? '⛰ Stand in the gold circle to score. Alone = triple points.' : `🔵 You are Blue. First team to ${world.team.target} knockouts wins.`), 300);
   } else if (daily) {
     const d = dailySpec(dailyDate());
     world = createWorld({ layout: d.layout, twist: d.twist, diff: d.diff, seed: d.seed, playerName: save.name || 'You', weapon: save.weapon, outfit: save.outfit, cosmetics: COSMETICS });
@@ -70,8 +70,9 @@ function startGame(fresh, daily) {
     respawnPlayer(world);
   }
   cam.x = world.player.x; cam.y = world.player.y;
-  $('tag').classList.toggle('hidden', !world.dailyKey && !world.koth);
-  $('tag').classList.toggle('hill', !!world.koth);
+  $('tag').classList.toggle('hidden', !world.dailyKey && !world.koth && !world.team);
+  $('tag').classList.toggle('hill', !!(world.koth || world.team));
+  if (world.moat && !save.seenMoat) { save.seenMoat = true; persist(); setTimeout(() => toast('🌉 Cross the chasm on the four lit bridges'), world.koth || world.team || world.dailyKey ? 3600 : 300); }
   if (world.dailyKey) $('tag').textContent = `★ Daily · ${TWISTS[world.twist].name}`;
   newFeats = [];
   mode = 'play';
@@ -187,7 +188,7 @@ function touchAim(p, mx, my) {
   const md = moving ? Math.atan2(my, mx) : p.face;
   let best = null, bs = 1e9;
   for (const f of world.fighters) {
-    if (f === p || !f.alive || f.state === 'fall') continue;
+    if (f === p || !f.alive || f.state === 'fall' || ally(f, p)) continue;
     const d = Math.hypot(f.x - p.x, f.y - p.y) - statsFor(f.mass).r;
     if (d > S.reach + 140) continue;
     const a = Math.atan2(f.y - p.y, f.x - p.x);
@@ -254,9 +255,9 @@ function toMenu() {
 function refreshMenu() {
   $('nameIn').value = save.name;
   for (const b of $('diffSeg').children) b.classList.toggle('on', b.dataset.d === save.diff);
-  if (save.playMode !== 'koth') save.playMode = 'brawl';
+  if (save.playMode !== 'koth' && save.playMode !== 'team') save.playMode = 'brawl';
   for (const b of $('modeSeg').children) b.classList.toggle('on', b.dataset.m === save.playMode);
-  $('playBtn').textContent = save.playMode === 'koth' ? 'FIGHT FOR THE HILL' : 'FIGHT';
+  $('playBtn').textContent = save.playMode === 'koth' ? 'FIGHT FOR THE HILL' : save.playMode === 'team' ? 'JOIN BLUE TEAM' : 'FIGHT';
   if (save.arena !== 'random' && !LAYOUTS[save.arena]) save.arena = 'classic';
   for (const b of $('arenaSeg').children) b.classList.toggle('on', b.dataset.l === save.arena);
   $('arenaDesc').textContent = save.arena === 'random' ? 'A different arena each fresh match.' : LAYOUTS[save.arena].desc;
@@ -288,6 +289,8 @@ function renderRecords() {
   const days = Object.keys(save.daily).sort().reverse().slice(0, 7);
   $('recDaily').innerHTML = days.length ? days.map((k) => `<span>${k.slice(5)}: <b>${save.daily[k]}</b></span>`).join(' · ') : '<span class="muted">Play the daily arena to start a streak of bests.</span>';
   const hl = ['easy', 'normal', 'hard'].filter((d) => save.koth[d]).map((d) => { const k = save.koth[d]; return `${DIFFS[d].name}: best <b>${k.best}</b> pts · ${k.wins} win${k.wins === 1 ? '' : 's'} in ${k.played}`; });
+  const tl = ['easy', 'normal', 'hard'].filter((d) => save.team[d]).map((d) => { const k = save.team[d]; return `${DIFFS[d].name}: ${k.wins} win${k.wins === 1 ? '' : 's'} in ${k.played} · best ${k.kos} KOs in a match`; });
+  $('recTeam').innerHTML = tl.length ? tl.join('<br>') : '<span class="muted">Play a Team Brawl to start a tally.</span>';
   $('recHill').innerHTML = hl.length ? hl.join('<br>') : '<span class="muted">Play a King of the Hill match to set a score.</span>';
   const t = save.totals;
   $('recTotals').textContent = `${t.lives} lives · ${t.kos} knockouts · ${t.ringouts} ring-outs · ${t.parries} parries · ${t.orbs} orbs`;
@@ -344,7 +347,7 @@ function renderFeats() {
 // ---------- achievements ----------
 function checkFeats() {
   const p = world.player; if (!p) return;
-  const ctxA = { diff: world.diff, totals: save.totals, daily: !!world.dailyKey, hillWin: !!world.hillWin };
+  const ctxA = { diff: world.diff, totals: save.totals, daily: !!world.dailyKey, hillWin: !!world.hillWin, teamWin: !!world.teamWin };
   for (const a of ACHIEVEMENTS) {
     if (save.ach[a.id]) continue;
     if (a.check(p.rs, ctxA)) {
@@ -369,7 +372,7 @@ function endLife(ev, cause) {
   const rs = p.rs;
   save.totals.lives++; save.totals.orbs += rs.orbs; save.totals.kos += rs.kos; save.totals.ringouts += rs.ringouts; save.totals.parries += rs.parries;
   const best = Math.floor(rs.maxMass);
-  if (world.koth) { checkFeats(); persist(); return; } // hill lives count toward totals and feats only
+  if (world.koth || world.team) { checkFeats(); persist(); return; } // hill lives count toward totals and feats only
   save.best[world.diff] = Math.max(save.best[world.diff] || 0, best);
   const ak = `${world.diff}:${world.layout}`;
   const arenaRecord = best > (save.arenaBest[ak] || 0) && rs.time > 5;
@@ -436,6 +439,27 @@ function finishMatch() {
   setTimeout(() => { if (mode === 'dead') showScreen('dead'); }, 1200);
 }
 
+function finishTeam() {
+  if (mode !== 'play' && mode !== 'pause') return;
+  const p = world.player, T = world.team, won = T.winner === p.team;
+  world.teamWin = won && world.diff !== 'easy';
+  if (p.alive) endLife(null, 'koth'); else checkFeats();
+  const k = save.team[world.diff] || { wins: 0, played: 0, kos: 0 };
+  k.played++; if (won) k.wins++; k.kos = Math.max(k.kos, p.mKos);
+  save.team[world.diff] = k; persist();
+  respawnT = 0; $('banner').classList.add('hidden');
+  const [b, r] = T.score;
+  $('deadTitle').textContent = T.winner < 0 ? 'Draw!' : won ? '🔵 Blue wins!' : '🔴 Red wins';
+  $('deadBy').textContent = `Blue ${b} – ${r} Red${T.winner >= 0 && Math.max(b, r) >= T.target ? '' : ' at the bell'}.`;
+  const mates = world.fighters.filter((f) => f.team === p.team).sort((a, c) => c.mKos - a.mKos);
+  $('deadStats').innerHTML = [['Your KOs', p.mKos], ['Team rank', '#' + (mates.indexOf(p) + 1)], ['Knocked out', p.mDeaths], ['Best might', Math.floor(Math.max(p.rs.maxMass, p.mass))], ['Blue', b], ['Red', r]].map(([a, v]) => `<div><b>${v}</b>${a}</div>`).join('');
+  $('deadFeats').innerHTML = newFeats.map((a) => `<div class="newfeat">🏆 <b>${a.name}</b> — ${a.desc}</div>`).join('');
+  $('againBtn').innerHTML = 'NEW MATCH <small>(Enter)</small>';
+  spectate = null;
+  mode = 'dead';
+  setTimeout(() => { if (mode === 'dead') showScreen('dead'); }, 1200);
+}
+
 // ---------- events → juice ----------
 function handleEvents() {
   const p = world.player;
@@ -490,7 +514,7 @@ function handleEvents() {
           fx.shake = Math.max(fx.shake, 10);
         }
         if (e.f === p) {
-          if (world.koth) {
+          if (world.koth || world.team) {
             endLife(e, 'koth');
             respawnT = 3; spectate = e.by && e.by.alive ? e.by : null;
             const how = e.by ? (e.cause === 'fall' ? `Ring-out by ${e.by.name}` : `By ${e.by.name}`) : e.cause === 'fall' ? 'You fell' : 'Knocked out';
@@ -503,6 +527,7 @@ function handleEvents() {
       case 'hillMove': sfx('crack', 0.6); break;
       case 'king': if (e.f === p) { sfx('ach', 0.6); floatText(p.x, p.y - statsFor(p.mass).r - 40, 'KING! ×3', '#5bd4ff', 24, 1.2); } break;
       case 'hillEnd': finishMatch(); break;
+      case 'teamEnd': finishTeam(); break;
     }
   }
   world.events.length = 0;
@@ -522,11 +547,16 @@ function updateHud(dt) {
   let html = '';
   let mine = false;
   const K = !!world.koth, val = (f) => Math.floor(K ? f.hill : f.mass);
-  lb.forEach((f, i) => { if (f === p) mine = true; html += `<li class="${f === p ? 'me' : ''}"><span class="n">${i + 1}. ${esc(f.name)}</span><span>${val(f)}</span></li>`; });
+  const tc = (f) => (f.team === 0 ? ' blue' : f.team === 1 ? ' red' : '');
+  lb.forEach((f, i) => { if (f === p) mine = true; html += `<li class="${f === p ? 'me' : ''}${tc(f)}"><span class="n">${i + 1}. ${esc(f.name)}</span><span>${val(f)}</span></li>`; });
   let rank = 1;
   if (K) { for (const f of world.fighters) if (f !== p && (f.hill > p.hill || (f.hill === p.hill && f.mass > p.mass))) rank++; }
   else for (const f of world.fighters) if (f.alive && f !== p && f.mass > p.mass) rank++;
   if (!mine && (p.alive || K)) html += `<li class="me sep"><span class="n">${rank}. ${esc(p.name)}</span><span>${val(p)}</span></li>`;
+  if (world.team) {
+    const T = world.team, left = Math.max(0, TEAM.dur - world.t);
+    $('tag').innerHTML = `<span class="tb">Blue ${T.score[0]}</span> – <span class="tr">${T.score[1]} Red</span> · <b>${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}</b> · first to ${T.target}`;
+  }
   if (K) {
     const k = world.koth, left = Math.max(0, HILL.dur - world.t);
     const inHill = p.alive && Math.hypot(p.x - k.hill.x, p.y - k.hill.y) < k.hill.r;
@@ -539,7 +569,7 @@ function updateHud(dt) {
   $('hptext').textContent = `${Math.max(0, Math.ceil(p.hp))} / ${Math.round(S.maxHp)}`;
   $('might').textContent = Math.floor(p.mass);
   $('kos').textContent = p.rs.kos;
-  $('rank').textContent = p.alive || world.koth ? rank : '-';
+  $('rank').textContent = p.alive || world.koth || world.team ? rank : '-';
   $('cdParry').classList.toggle('off', p.parryCd > 0 || p.state === 'parry');
   $('cdRoll').classList.toggle('off', p.rollCd > 0 || p.state === 'roll');
   $('tParry').classList.toggle('off', p.parryCd > 0 || p.state === 'parry');
@@ -571,7 +601,7 @@ function frame(now) {
       if (n === 5) acc = 0;
     }
     updateFx(dt);
-    if (mode === 'play' && world.koth && world.player && !world.player.alive && respawnT > 0) {
+    if (mode === 'play' && (world.koth || world.team) && world.player && !world.player.alive && respawnT > 0) {
       respawnT -= dt;
       const bt = $('bannerT'); if (bt) bt.textContent = `Back in ${Math.max(1, Math.ceil(respawnT))}… your points are kept`;
       if (respawnT <= 0) { respawnPlayer(world); $('banner').classList.add('hidden'); spectate = null; cam.x = world.player.x; cam.y = world.player.y; }
