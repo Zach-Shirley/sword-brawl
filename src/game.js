@@ -21,9 +21,9 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 // Difficulty only changes bot decision quality and arena density, never stats.
 export const DIFFS = {
-  easy: { name: 'Easy', bots: 20, orbs: 420, react: 0.5, parry: 0.05, roll: 0.07, aimErr: 0.42, edge: 0.4, spike: 0.35, punish: 0.12, aggr: 0.3, spacing: 0.12, collapse: [13, 18] },
-  normal: { name: 'Normal', bots: 28, orbs: 520, react: 0.33, parry: 0.2, roll: 0.16, aimErr: 0.24, edge: 0.7, spike: 0.65, punish: 0.4, aggr: 0.55, spacing: 0.4, collapse: [10, 15] },
-  hard: { name: 'Hard', bots: 36, orbs: 620, react: 0.16, parry: 0.55, roll: 0.32, aimErr: 0.08, edge: 0.95, spike: 0.95, punish: 0.9, aggr: 0.85, spacing: 0.9, collapse: [8, 12] },
+  easy: { name: 'Easy', hill: 0.45, bots: 20, orbs: 420, react: 0.5, parry: 0.05, roll: 0.07, aimErr: 0.42, edge: 0.4, spike: 0.35, punish: 0.12, aggr: 0.3, spacing: 0.12, collapse: [13, 18] },
+  normal: { name: 'Normal', hill: 0.7, bots: 28, orbs: 520, react: 0.33, parry: 0.2, roll: 0.16, aimErr: 0.24, edge: 0.7, spike: 0.65, punish: 0.4, aggr: 0.55, spacing: 0.4, collapse: [10, 15] },
+  hard: { name: 'Hard', hill: 0.9, bots: 36, orbs: 620, react: 0.16, parry: 0.55, roll: 0.32, aimErr: 0.08, edge: 0.95, spike: 0.95, punish: 0.9, aggr: 0.85, spacing: 0.9, collapse: [8, 12] },
 };
 
 export const ARENA_R = 1900;
@@ -62,7 +62,13 @@ export const LAYOUTS = {
   classic: { name: 'Classic', desc: 'Open ring, crumbling edge, spike pads.', pit: 0, pillars: 0, spikes: 1 },
   hollow: { name: 'Hollow', desc: 'A pit in the middle: two edges to fall from.', pit: 420, pillars: 0, spikes: 0.7 },
   pillars: { name: 'Pillars', desc: 'Stone pillars: knock foes into them for a wall-slam.', pit: 0, pillars: 10, spikes: 0.5 },
+  moat: { name: 'Moat', desc: 'An island ringed by a chasm. Four narrow bridges cross it.', pit: 0, pillars: 0, spikes: 0.6, moat: { r0: 640, r1: 900, bw: 95 } },
 };
+// The daily pool was fixed before Moat existed, so earlier days keep their arena.
+const DAILY_OLD = ['classic', 'hollow', 'pillars'];
+
+// King of the Hill: a 3-minute match. Stand in the hill to score; alone you score triple.
+export const HILL = { dur: 180, r: 240, move: 36, warn: 6, alone: 3, shared: 1 };
 export const LAYOUT_IDS = Object.keys(LAYOUTS);
 export const SLAM_SPEED = 380;
 
@@ -82,10 +88,11 @@ export function dailySpec(date = new Date()) {
   let h = 2166136261;
   for (const c of key) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); }
   const r = mulberry(h >>> 0);
-  return { key, seed: h >>> 0, layout: LAYOUT_IDS[Math.floor(r() * LAYOUT_IDS.length)], twist: TWIST_IDS[Math.floor(r() * TWIST_IDS.length)], diff: 'normal' };
+  const pool = key >= '2026-12-18' ? LAYOUT_IDS : DAILY_OLD;
+  return { key, seed: h >>> 0, layout: pool[Math.floor(r() * pool.length)], twist: TWIST_IDS[Math.floor(r() * TWIST_IDS.length)], diff: 'normal' };
 }
 
-export function createWorld({ twist = 'none', layout = 'classic', diff = 'normal', seed = 1, playerName = 'You', weapon = 'sword', outfit = 'recruit', cosmetics = null, noPlayer = false } = {}) {
+export function createWorld({ twist = 'none', layout = 'classic', diff = 'normal', seed = 1, playerName = 'You', weapon = 'sword', outfit = 'recruit', cosmetics = null, noPlayer = false, mode = 'brawl' } = {}) {
   const D = DIFFS[diff] || DIFFS.normal;
   const rand = mulberry(seed);
   const w = {
@@ -99,6 +106,7 @@ export function createWorld({ twist = 'none', layout = 'classic', diff = 'normal
   };
   const L = LAYOUTS[w.layout];
   w.pit = L.pit;
+  if (L.moat) { const o = rand() * TAU / 4; w.moat = { ...L.moat, bridges: [0, 1, 2, 3].map((i) => o + i * TAU / 4) }; }
   for (let i = 0; i < L.pillars; i++) {
     for (let tries = 0; tries < 60; tries++) {
       const a = (i / L.pillars) * TAU + (rand() - 0.5) * 0.5, d = i % 2 ? 650 + rand() * 250 : 1050 + rand() * 350;
@@ -118,6 +126,7 @@ export function createWorld({ twist = 'none', layout = 'classic', diff = 'normal
       }
     }
   }
+  if (mode === 'koth') { w.koth = { hill: null, next: null, moveT: HILL.move, over: false, king: 0, count: 0 }; w.koth.hill = pickHill(w, null, true); }
   for (let i = 0; i < Math.round(D.orbs * w.mod.orbs); i++) spawnOrb(w);
   if (!noPlayer) w.player = addFighter(w, { name: playerName, isPlayer: true, weapon, outfit });
   for (let i = 0; i < D.bots; i++) {
@@ -138,9 +147,24 @@ export function effR(w, a) {
   const i = Math.floor((((a % TAU) + TAU) % TAU) / (TAU / SECTORS)) % SECTORS;
   return w.sectors[i].s === 2 ? ARENA_R - BAND : ARENA_R;
 }
+// Moat: the chasm ring, crossed by bridges
+function bridgeOf(m, x, y) {
+  for (const a of m.bridges) {
+    const c = Math.cos(a), s = Math.sin(a);
+    if (x * c + y * s > 0 && Math.abs(-x * s + y * c) < m.bw) return a;
+  }
+  return null;
+}
+export function inHole(w, x, y) {
+  const d = Math.hypot(x, y);
+  if (d < w.pit) return true;
+  const m = w.moat;
+  return !!m && d > m.r0 && d < m.r1 && bridgeOf(m, x, y) === null;
+}
 export function blocked(w, x, y, pad) {
   const d = Math.hypot(x, y);
   if (d < w.pit + pad) return true;
+  if (w.moat && d > w.moat.r0 - pad && d < w.moat.r1 + pad) return true;
   for (const s of w.spikes) if (Math.hypot(s.x - x, s.y - y) < s.r + pad) return true;
   for (const q of w.pillars) if (Math.hypot(q.x - x, q.y - y) < q.r + pad) return true;
   return false;
@@ -160,6 +184,21 @@ function spawnOrb(w, x, y, v) {
     v = rand() < 0.06 ? 8 : rand() < 0.3 ? 3 : 1;
   }
   w.orbs.push({ x, y, v, vx: 0, vy: 0, age: 0 });
+}
+
+function pickHill(w, prev, first) {
+  const rand = w.rand, R = HILL.r;
+  let best = null;
+  for (let k = 0; k < 60; k++) {
+    const a = rand() * TAU, d = first ? rand() * 700 : Math.sqrt(rand()) * (ARENA_R - BAND - R - 80);
+    const x = Math.cos(a) * d, y = Math.sin(a) * d;
+    if (w.pit && d - R < w.pit + 60) continue;
+    if (w.moat && !(d + R < w.moat.r0 - 30 || d - R > w.moat.r1 + 30)) continue;
+    if (w.pillars.some((q) => Math.hypot(q.x - x, q.y - y) < q.r + 40)) continue;
+    best = { x, y, r: R };
+    if (!prev || Math.hypot(prev.x - x, prev.y - y) > 1000) break;
+  }
+  return best || { x: 0, y: w.pit ? w.pit + R + 80 : 0, r: R };
 }
 
 function safeSpot(w, avoid) {
@@ -185,7 +224,7 @@ export function addFighter(w, o) {
     state: 'idle', st: 0, stunT: 0, swingDir: 1, swingId: 0, sweep: 0, hitSet: new Set(), swingMult: 1,
     parryCd: 0, rollCd: 0, riposte: 0, freeze: 0, grace: 2.0, regenDelay: 0, spikeCd: 0,
     lastHitBy: 0, lastHitT: -99, rollDx: 0, rollDy: 0, fallT: 0,
-    weapon: o.weapon, outfit: o.outfit,
+    weapon: o.weapon, outfit: o.outfit, hill: 0, hillT: 0, kingT: 0, mKos: 0, mDeaths: 0,
     input: { mx: 0, my: 0, aim: 0, swing: false, parry: false, roll: false },
     buf: { swing: 0, parry: 0, roll: 0 },
     rs: newRoundStats(), brain: null, skill: null,
@@ -198,7 +237,7 @@ export function addFighter(w, o) {
       edge: clamp(D.edge * j(), 0, 1), spike: clamp(D.spike * j(), 0, 1), punish: clamp(D.punish * j(), 0, 1),
       aggr: clamp(D.aggr * j(), 0.1, 1), spacing: clamp(D.spacing * j(), 0, 1),
     };
-    f.brain = { mood: rand() < 0.5 ? 'farm' : 'hunt', moodT: 3 + rand() * 6, think: rand() * 0.1, target: 0, pend: null, handled: new Map(), strafe: rand() < 0.5 ? 1 : -1, wander: rand() * TAU, mx: 0, my: 0, swingWant: 0 };
+    f.brain = { mood: rand() < 0.5 ? 'farm' : 'hunt', moodT: 3 + rand() * 6, think: rand() * 0.1, target: 0, pend: null, handled: new Map(), strafe: rand() < 0.5 ? 1 : -1, wander: rand() * TAU, mx: 0, my: 0, swingWant: 0, hox: 0, hoy: 0 };
     if (w.cosmetics) { f.weapon = w.cosmetics.weapons[Math.floor(rand() * w.cosmetics.weapons.length)]; f.outfit = w.cosmetics.outfits[Math.floor(rand() * w.cosmetics.outfits.length)]; }
   }
   placeFighter(w, f, o.mass || START_MASS);
@@ -347,7 +386,7 @@ function step(w, f, dt) {
       if (into > 0) { f.kx += nx * into * 1.3; f.ky += ny * into * 1.3; }
     }
   }
-  if ((d > effR(w, Math.atan2(f.y, f.x)) || d < w.pit) && f.state !== 'roll') {
+  if ((d > effR(w, Math.atan2(f.y, f.x)) || inHole(w, f.x, f.y)) && f.state !== 'roll') {
     f.state = 'fall'; f.fallT = 0;
     w.events.push({ type: 'fall', f });
     return;
@@ -426,7 +465,7 @@ function kill(w, t, cause, byF) {
   if (!t.alive) return;
   let by = byF || null;
   if (!by && t.lastHitBy && w.t - t.lastHitT < 4) by = w.fighters.find((f) => f.id === t.lastHitBy && f.alive) || null;
-  t.alive = false; t.deadT = 0; t.state = 'dead';
+  t.alive = false; t.deadT = 0; t.state = 'dead'; t.mDeaths++;
   const S = statsFor(t.mass);
   if (cause !== 'fall') {
     // drop half the mass as orbs
@@ -445,8 +484,13 @@ function kill(w, t, cause, byF) {
     const gain = Math.floor(10 + t.mass * (cause === 'fall' ? 0.35 : 0.2));
     by.mass += gain;
     by.hp = Math.min(statsFor(by.mass).maxHp, by.hp + statsFor(by.mass).maxHp * 0.25);
-    by.rs.kos++; by.rs.koTimes.push(w.t);
-    if (cause === 'fall') { by.rs.ringouts++; if (w.pit && Math.hypot(t.x, t.y) < w.pit + 40) by.rs.pitKos = (by.rs.pitKos || 0) + 1; }
+    by.rs.kos++; by.rs.koTimes.push(w.t); by.mKos++;
+    if (cause === 'fall') {
+      by.rs.ringouts++;
+      if (w.pit && Math.hypot(t.x, t.y) < w.pit + 40) by.rs.pitKos = (by.rs.pitKos || 0) + 1;
+      const td = Math.hypot(t.x, t.y);
+      if (w.moat && td > w.moat.r0 - 40 && td < w.moat.r1 + 40) by.rs.moatKos = (by.rs.moatKos || 0) + 1;
+    }
     if (cause === 'spike') by.rs.spikeKos++;
     if (cause === 'slam') by.rs.slamKos = (by.rs.slamKos || 0) + 1;
     if (cause === 'riposte') by.rs.riposteKos++;
@@ -509,8 +553,15 @@ function botThink(w, f, dt) {
 
   // mood: farm orbs or hunt foes
   b.moodT -= 0.1;
-  if (b.moodT <= 0) { b.mood = rand() < 0.1 + sk.aggr * 0.6 ? 'hunt' : 'farm'; b.moodT = 4 + rand() * 7; }
-  const range = b.mood === 'hunt' ? 520 : 150 + S.reach;
+  if (b.moodT <= 0) {
+    b.mood = w.koth && rand() < w.D.hill ? 'hill' : rand() < 0.1 + sk.aggr * 0.6 ? 'hunt' : 'farm'; b.moodT = 4 + rand() * 7;
+    b.hox = (rand() - 0.5) * HILL.r; b.hoy = (rand() - 0.5) * HILL.r;
+  }
+  if (w.koth && b.mood === 'hill' && w.koth.over) b.mood = 'hunt';
+  // skilled bots head for the next hill as soon as it is announced
+  const hc = w.koth ? (w.koth.next && sk.edge > 0.8 ? w.koth.next : w.koth.hill) : null;
+  const toHill = hc ? Math.hypot(hc.x - f.x, hc.y - f.y) : 0;
+  const range = b.mood === 'hunt' ? 520 : b.mood === 'hill' ? (toHill < hc.r + 300 ? 600 : 140 + S.reach) : 150 + S.reach;
   // choose target
   let tgt = null, best = -1e9;
   for (const e of w.fighters) {
@@ -524,6 +575,8 @@ function botThink(w, f, dt) {
     if (ratio < 0.15 && dist > S.reach + 60) sc -= 500; // giants don't chase specks across the map
     if (e.grace > 0 || e.rs.time < 0) sc -= 300;
     if (e.id === b.target) sc += 120;
+    if (b.mood === 'hill') { const eh = Math.hypot(e.x - hc.x, e.y - hc.y); if (eh < hc.r + 60) sc += 250; else if (toHill < hc.r + 300) sc -= 300; }
+    if (w.moat && ((Math.hypot(e.x, e.y) < w.moat.r0) !== (Math.hypot(f.x, f.y) < w.moat.r0)) && dist > 300) sc -= 400;
     if (sc > best) { best = sc; tgt = e; }
   }
   const lowHp = f.hp < S.maxHp * 0.3;
@@ -551,6 +604,15 @@ function botThink(w, f, dt) {
       const ix = tgt.x - (tgt.x / td) * want, iy = tgt.y - (tgt.y / td) * want;
       px = px + (ix - px) * k; py = py + (iy - py) * k;
     }
+    if (w.moat && rand() < sk.edge * 0.8) {
+      // moat: stand on the far side of the chasm's lip so hits drive them in
+      const m = w.moat, inner = td < m.r0, gap = inner ? m.r0 - td : td - m.r1;
+      if (gap > 0 && gap < 300 && bridgeOf(m, tgt.x, tgt.y) === null) {
+        const k = clamp(1 - gap / 300, 0, 1), sgn = inner ? -1 : 1;
+        const ox = tgt.x + sgn * (tgt.x / td) * want, oy = tgt.y + sgn * (tgt.y / td) * want;
+        px = px + (ox - px) * k; py = py + (oy - py) * k;
+      }
+    }
     if (w.pit && td - w.pit < 360 && rand() < 0.3 + sk.edge * 0.6) {
       // pit: get on the outer side so hits drive them inward
       const k = clamp(1 - (td - w.pit) / 360, 0, 1);
@@ -566,6 +628,7 @@ function botThink(w, f, dt) {
         px = px + (ox - px) * k; py = py + (oy - py) * k;
       }
     }
+    [px, py] = via(w, f, px, py);
     const ex = px - f.x, ey = py - f.y, el = Math.hypot(ex, ey) || 1;
     const err = dist - want;
     gx = (ex / el) * clamp(el / 60, 0, 1);
@@ -584,15 +647,22 @@ function botThink(w, f, dt) {
     if (!inRange && punishable && dist < S.reach + 160 && f.rollCd <= 0 && rand() < sk.roll * sk.punish) {
       inp.roll = true;
     }
+  } else if (b.mood === 'hill') {
+    const [tx, ty] = via(w, f, hc.x + b.hox, hc.y + b.hoy);
+    gx = tx - f.x; gy = ty - f.y; const l = Math.hypot(gx, gy) || 1;
+    gx = (gx / l) * clamp(l / 80, 0, 1); gy = (gy / l) * clamp(l / 80, 0, 1); inp.aim = Math.atan2(gy, gx);
+    if (l < 60) { b.hox = (rand() - 0.5) * HILL.r; b.hoy = (rand() - 0.5) * HILL.r; }
   } else {
     // seek orbs
     let ob = null, bd = 1e12;
+    const mySide = w.moat ? Math.hypot(f.x, f.y) < (w.moat.r0 + w.moat.r1) / 2 : true;
     for (let i = 0; i < w.orbs.length; i += 1) {
       const o = w.orbs[i];
-      const d2 = (o.x - f.x) ** 2 + (o.y - f.y) ** 2 - o.v * 6000;
+      let d2 = (o.x - f.x) ** 2 + (o.y - f.y) ** 2 - o.v * 6000;
+      if (w.moat && (Math.hypot(o.x, o.y) < (w.moat.r0 + w.moat.r1) / 2) !== mySide) d2 += 250000;
       if (d2 < bd) { bd = d2; ob = o; }
     }
-    if (ob) { gx = ob.x - f.x; gy = ob.y - f.y; const l = Math.hypot(gx, gy) || 1; gx /= l; gy /= l; inp.aim = Math.atan2(gy, gx); }
+    if (ob) { const [tx, ty] = via(w, f, ob.x, ob.y); gx = tx - f.x; gy = ty - f.y; const l = Math.hypot(gx, gy) || 1; gx /= l; gy /= l; inp.aim = Math.atan2(gy, gx); }
     else { b.wander += (rand() - 0.5) * 0.6; gx = Math.cos(b.wander); gy = Math.sin(b.wander); }
   }
   if (b.backT > 0 && threatened == null) {
@@ -601,6 +671,32 @@ function botThink(w, f, dt) {
   }
   b.mx = gx; b.my = gy;
   applyAvoid(w, f, S);
+}
+
+// Route across the moat by the best bridge; elsewhere head straight there.
+function via(w, f, tx, ty) {
+  const m = w.moat; if (!m) return [tx, ty];
+  const fd = Math.hypot(f.x, f.y), mid = (m.r0 + m.r1) / 2;
+  const fs = fd < m.r0 ? 0 : fd > m.r1 ? 1 : 2, ts = Math.hypot(tx, ty) < mid ? 0 : 1;
+  if (fs === ts) return [tx, ty];
+  if (fs === 2) {
+    // on a bridge: walk off along it toward the target's side
+    let a = Math.atan2(f.y, f.x), bd = 9;
+    for (const q of m.bridges) { const dd = Math.abs(angDiff(q, Math.atan2(f.y, f.x))); if (dd < bd) { bd = dd; a = q; } }
+    const r = ts === 0 ? m.r0 - 90 : m.r1 + 90;
+    return [Math.cos(a) * r, Math.sin(a) * r];
+  }
+  let best = m.bridges[0], bc = 1e12;
+  for (const a of m.bridges) {
+    const bx = Math.cos(a) * mid, by = Math.sin(a) * mid;
+    const c = Math.hypot(bx - f.x, by - f.y) + Math.hypot(tx - bx, ty - by);
+    if (c < bc) { bc = c; best = a; }
+  }
+  const c = Math.cos(best), s = Math.sin(best);
+  const lat = -f.x * s + f.y * c, along = f.x * c + f.y * s;
+  const nearR = fs === 0 ? m.r0 - 60 : m.r1 + 60, farR = fs === 0 ? m.r1 + 90 : m.r0 - 90;
+  if (Math.abs(lat) < m.bw * 0.55 && Math.abs(along - nearR) < 80) return [c * farR, s * farR];
+  return [c * nearR, s * nearR];
 }
 
 function applyAvoid(w, f, S) {
@@ -624,6 +720,25 @@ function applyAvoid(w, f, S) {
   if (w.pit && d < w.pit + margin) {
     const push = clamp((w.pit + margin - d) / margin, 0, 1) * (0.6 + sk.edge * 2.4);
     gx += (f.x / (d || 1)) * push; gy += (f.y / (d || 1)) * push;
+  }
+  // moat: keep off the lip unless lined up with a bridge; on a bridge, keep to its middle
+  if (w.moat) {
+    const m = w.moat;
+    if (d > m.r0 - margin && d < m.r1 + margin) {
+      let q = m.bridges[0], bd = 9;
+      for (const bq of m.bridges) { const dd = Math.abs(angDiff(bq, a)); if (dd < bd) { bd = dd; q = bq; } }
+      const c = Math.cos(q), s = Math.sin(q), lat = -f.x * s + f.y * c;
+      if (Math.abs(lat) < m.bw * 0.8) {
+        const k = clamp(Math.abs(lat) / m.bw, 0, 1) * (0.4 + sk.edge * 2.2) * Math.sign(lat);
+        gx += s * k; gy -= c * k;
+      } else {
+        const inner = d < (m.r0 + m.r1) / 2;
+        const gap = inner ? m.r0 - d : d - m.r1;
+        const push = clamp((margin - gap) / margin, 0, 1.5) * (0.6 + sk.edge * 2.4);
+        const sg = inner ? -1 : 1;
+        gx += sg * (f.x / d) * push; gy += sg * (f.y / d) * push;
+      }
+    }
   }
   // pillars: slide around
   for (const q of w.pillars) {
@@ -707,7 +822,7 @@ export function stepWorld(w, dt = DT) {
       const fr = Math.exp(-4 * dt); o.vx *= fr; o.vy *= fr;
       if (Math.abs(o.vx) + Math.abs(o.vy) < 4) o.vx = o.vy = 0;
       const od = Math.hypot(o.x, o.y);
-      if (od > effR(w, Math.atan2(o.y, o.x)) || od < w.pit) { orbs.splice(i, 1); continue; }
+      if (od > effR(w, Math.atan2(o.y, o.x)) || inHole(w, o.x, o.y)) { orbs.splice(i, 1); continue; }
     }
     if (o.age < 0.25) continue;
     const cx = (o.x / 200) | 0, cy = (o.y / 200) | 0;
@@ -744,6 +859,7 @@ export function stepWorld(w, dt = DT) {
     // slow mass decay for the very large keeps the leaderboard moving
     if (f.mass > 600) f.mass -= f.mass * 0.0025 * dt;
   }
+  if (w.koth) stepHill(w, dt);
   // player's best rank
   if (w.player && w.player.alive) {
     const p = w.player;
@@ -754,6 +870,23 @@ export function stepWorld(w, dt = DT) {
   }
 }
 
+function stepHill(w, dt) {
+  const k = w.koth;
+  if (k.over) return;
+  if (w.t >= HILL.dur) { k.over = true; k.king = 0; w.events.push({ type: 'hillEnd' }); return; }
+  k.moveT -= dt;
+  if (k.moveT <= HILL.warn && !k.next) { k.next = pickHill(w, k.hill); w.events.push({ type: 'hillWarn' }); }
+  if (k.moveT <= 0) { k.hill = k.next; k.next = null; k.moveT = HILL.move; w.events.push({ type: 'hillMove' }); }
+  const h = k.hill, inside = [];
+  for (const f of w.fighters) if (f.alive && f.state !== 'fall' && Math.hypot(f.x - h.x, f.y - h.y) < h.r) inside.push(f);
+  const rate = inside.length === 1 ? HILL.alone : HILL.shared;
+  for (const f of inside) { f.hill += rate * dt; f.hillT += dt; if (inside.length === 1) f.kingT += dt; }
+  const king = inside.length === 1 ? inside[0].id : 0;
+  if (king && king !== k.king) w.events.push({ type: 'king', f: inside[0] });
+  k.king = king; k.count = inside.length;
+}
+
 export function leaderboard(w, n = 8) {
+  if (w.koth) return w.fighters.slice().sort((a, b) => b.hill - a.hill || b.mass - a.mass).slice(0, n);
   return w.fighters.filter((f) => f.alive).sort((a, b) => b.mass - a.mass).slice(0, n);
 }

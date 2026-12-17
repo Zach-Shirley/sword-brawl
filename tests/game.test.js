@@ -123,3 +123,48 @@ test('daily spec is stable for a date and twists change the rules', async () => 
   const st = createWorld({ twist: 'spikes', seed: 2, noPlayer: true });
   assert.ok(st.spikes.length > plain.spikes.length);
 });
+
+test('Moat: the chasm is a fall, a bridge is safe', async () => {
+  const { inHole } = await import('../src/game.js');
+  const w = createWorld({ layout: 'moat', diff: 'easy', seed: 4 });
+  const m = w.moat, a = m.bridges[0], mid = (m.r0 + m.r1) / 2;
+  assert.ok(!inHole(w, Math.cos(a) * mid, Math.sin(a) * mid)); // on a bridge
+  const off = a + Math.PI / 4;
+  assert.ok(inHole(w, Math.cos(off) * mid, Math.sin(off) * mid)); // between bridges
+  const p = w.player; w.fighters = [p]; p.grace = 0;
+  p.x = Math.cos(off) * (m.r0 - 20); p.y = Math.sin(off) * (m.r0 - 20); p.input.mx = Math.cos(off); p.input.my = Math.sin(off);
+  let ko = null;
+  for (let i = 0; i < 120 && !ko; i++) { stepWorld(w); ko = w.events.find((e) => e.type === 'ko' && e.f === p); w.events.length = 0; }
+  assert.ok(ko); assert.equal(ko.cause, 'fall');
+  // walking straight along a bridge crosses safely
+  const w2 = createWorld({ layout: 'moat', diff: 'easy', seed: 4 });
+  const q = w2.player; w2.fighters = [q]; w2.spikes = []; q.grace = 0;
+  const b = w2.moat.bridges[1];
+  q.x = Math.cos(b) * (m.r0 - 60); q.y = Math.sin(b) * (m.r0 - 60); q.input.mx = Math.cos(b); q.input.my = Math.sin(b);
+  for (let i = 0; i < 120; i++) stepWorld(w2);
+  assert.ok(q.alive && Math.hypot(q.x, q.y) > m.r1);
+});
+
+test('King of the Hill: alone scores triple, shared scores single, match ends', async () => {
+  const { HILL } = await import('../src/game.js');
+  const w = createWorld({ diff: 'easy', seed: 5, mode: 'koth' });
+  const h = w.koth.hill, [p, b] = w.fighters;
+  w.fighters = [p, b]; w.spikes = [];
+  for (const f of [p, b]) { f.brain = null; f.input = { mx: 0, my: 0, aim: 0, swing: false, parry: false, roll: false }; }
+  p.x = h.x; p.y = h.y; b.x = h.x + h.r + 400; b.y = h.y;
+  for (let i = 0; i < 60; i++) stepWorld(w);
+  assert.ok(Math.abs(p.hill - HILL.alone) < 0.1, String(p.hill));
+  b.x = h.x + 80; b.y = h.y; b.grace = p.grace = 5;
+  const before = p.hill;
+  for (let i = 0; i < 60; i++) stepWorld(w);
+  assert.ok(Math.abs(p.hill - before - HILL.shared) < 0.15, String(p.hill - before));
+  w.t = HILL.dur - 0.01; stepWorld(w);
+  assert.ok(w.koth.over);
+});
+
+test('daily arenas for days before Moat existed are unchanged', async () => {
+  const { dailySpec } = await import('../src/game.js');
+  // recorded before Moat was added
+  assert.equal(dailySpec(new Date(2026, 11, 17)).layout, 'pillars');
+  assert.equal(dailySpec(new Date(2026, 11, 17)).twist, 'giants');
+});

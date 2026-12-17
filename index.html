@@ -26,6 +26,7 @@
     <div id="stats"><span id="might">10</span> might · <span id="kos">0</span> KO · #<span id="rank">-</span></div>
   </div>
   <div id="hint" class="hidden"></div>
+  <div id="banner" class="hidden"></div>
   <div id="touch" class="hidden">
     <div id="stick"><div id="knob"></div></div>
     <button id="tRoll" class="tbtn">ROLL</button>
@@ -39,6 +40,10 @@
     <h1>SWORD BRAWL<span>.io</span></h1>
     <p class="tag">Wind up. Parry. Roll. Knock them off the crumbling edge.</p>
     <input id="nameIn" maxlength="14" placeholder="Your name" autocomplete="off" spellcheck="false">
+    <div class="seg" id="modeSeg">
+      <button data-m="brawl">Brawl<small>grow, survive</small></button>
+      <button data-m="koth">King of the Hill<small>3-min match</small></button>
+    </div>
     <div class="seg" id="diffSeg">
       <button data-d="easy">Easy<small>20 bots</small></button>
       <button data-d="normal">Normal<small>28 bots</small></button>
@@ -48,6 +53,7 @@
       <button data-l="classic">Classic</button>
       <button data-l="hollow">Hollow</button>
       <button data-l="pillars">Pillars</button>
+      <button data-l="moat">Moat</button>
       <button data-l="random">Random</button>
     </div>
     <p id="arenaDesc" class="muted arenadesc"></p>
@@ -84,6 +90,8 @@
     <div id="recTop" class="rec"></div>
     <h3>Best by arena</h3>
     <div id="recArena" class="statgrid"></div>
+    <h3>King of the Hill</h3>
+    <p id="recHill" class="small"></p>
     <h3>Daily bests</h3>
     <p id="recDaily" class="small"></p>
     <p id="recTotals" class="muted"></p>
@@ -111,6 +119,8 @@
       <li>Collect orbs and knock foes out to gain <b>might</b>: more reach and health, but slower swings.</li>
       <li>The <b>edge crumbles</b>: glowing sectors fall away. Knock a foe off for a <b>ring-out</b>, worth more might. Spikes pop up on the dark pads.</li>
       <li><b>Arenas:</b> Classic is an open ring. Hollow has a pit in the middle you can fall into. Pillars are solid: a hard knock into one is a wall-slam that hurts and stuns.</li>
+      <li><b>Moat:</b> an island ringed by a chasm. Cross on the four bridges, and knock foes off them.</li>
+      <li><b>King of the Hill:</b> a 3-minute match. Stand in the gold circle to score: 3 points a second alone, 1 when it's shared. The hill moves every 36 seconds; a dashed ring shows where it goes next. You respawn after a knockout and keep your points.</li>
       <li>P / Esc pauses. Feats unlock looks in the Armory.</li>
     </ul>
     <button class="back primary">Got it</button>

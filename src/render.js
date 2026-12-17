@@ -84,6 +84,8 @@ export function render(ctx, w, W, H, dpr, opts) {
     ctx.beginPath(); ctx.arc(0, 0, 150, 0, TAU); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(-90, -90); ctx.lineTo(90, 90); ctx.moveTo(90, -90); ctx.lineTo(-90, 90); ctx.stroke();
   }
+  if (w.moat) drawMoat(ctx, w.moat);
+  if (w.koth) drawHill(ctx, w);
   // edge sectors
   const sw = TAU / SECTORS;
   for (let i = 0; i < SECTORS; i++) {
@@ -194,6 +196,33 @@ export function render(ctx, w, W, H, dpr, opts) {
   ctx.globalAlpha = 1;
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  // hill off screen: an arrow at the screen edge points the way
+  if (w.koth && !w.koth.over && p && p.alive) {
+    const h = w.koth.hill;
+    const hx = (h.x - cam.x) * z + W / 2, hy = (h.y - cam.y) * z + H / 2;
+    if (hx < -h.r * z || hx > W + h.r * z || hy < -h.r * z || hy > H + h.r * z) {
+      let tx = h.x, ty = h.y;
+      const m = w.moat;
+      if (m) {
+        // hill across the chasm: point at the best bridge instead of straight into it
+        const mid = (m.r0 + m.r1) / 2, pd = Math.hypot(p.x, p.y);
+        if ((pd < mid) !== (Math.hypot(h.x, h.y) < mid) && (pd < m.r0 || pd > m.r1)) {
+          let bc = 1e12;
+          for (const q of m.bridges) {
+            const bx = Math.cos(q) * mid, by = Math.sin(q) * mid, c = Math.hypot(bx - p.x, by - p.y) + Math.hypot(h.x - bx, h.y - by);
+            if (c < bc) { bc = c; const er = pd < mid ? m.r0 - 40 : m.r1 + 40; tx = Math.cos(q) * er; ty = Math.sin(q) * er; }
+          }
+        }
+      }
+      const a = Math.atan2(ty - p.y, tx - p.x);
+      // on a ring around the player, clear of the HUD corners
+      const rr = Math.min(W, H) * 0.4, ex = W / 2 + Math.cos(a) * rr, ey = H / 2 + Math.sin(a) * rr;
+      ctx.save(); ctx.translate(ex, ey); ctx.rotate(a);
+      ctx.fillStyle = '#ffd45a'; ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(-10, -12); ctx.lineTo(-4, 0); ctx.lineTo(-10, 12); ctx.closePath(); ctx.stroke(); ctx.fill();
+      ctx.restore();
+    }
+  }
   if (fx.flash > 0) { ctx.fillStyle = `rgba(255,40,40,${fx.flash * 0.25})`; ctx.fillRect(0, 0, W, H); }
   // vignette when low hp
   if (p && p.alive && p.hp < statsFor(p.mass).maxHp * 0.3) {
@@ -387,6 +416,44 @@ function drawLabel(ctx, w, f, z, opts, part) {
   }
 }
 
+function drawMoat(ctx, m) {
+  ctx.fillStyle = '#07060b';
+  ctx.beginPath(); ctx.arc(0, 0, m.r1, 0, TAU); ctx.arc(0, 0, m.r0, 0, TAU, true); ctx.fill('evenodd');
+  ctx.strokeStyle = 'rgba(255,120,60,0.4)'; ctx.lineWidth = 6;
+  ctx.beginPath(); ctx.arc(0, 0, m.r0, 0, TAU); ctx.moveTo(m.r1, 0); ctx.arc(0, 0, m.r1, 0, TAU); ctx.stroke();
+  for (const a of m.bridges) {
+    ctx.save(); ctx.rotate(a);
+    ctx.fillStyle = '#4a3a2c'; ctx.fillRect(m.r0 - 14, -m.bw, m.r1 - m.r0 + 28, m.bw * 2);
+    ctx.strokeStyle = 'rgba(20,12,8,0.7)'; ctx.lineWidth = 3; ctx.beginPath();
+    for (let x = m.r0; x < m.r1; x += 26) { ctx.moveTo(x, -m.bw); ctx.lineTo(x, m.bw); }
+    ctx.stroke();
+    ctx.strokeStyle = '#7a6248'; ctx.lineWidth = 7; ctx.beginPath();
+    ctx.moveTo(m.r0 - 14, -m.bw); ctx.lineTo(m.r1 + 14, -m.bw); ctx.moveTo(m.r0 - 14, m.bw); ctx.lineTo(m.r1 + 14, m.bw); ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function drawHill(ctx, w) {
+  const k = w.koth, h = k.hill;
+  if (k.next) {
+    const n = k.next;
+    ctx.setLineDash([40, 30]); ctx.lineDashOffset = -w.t * 60;
+    ctx.strokeStyle = `rgba(255,212,90,${0.45 + 0.25 * Math.sin(w.t * 8)})`; ctx.lineWidth = 8;
+    ctx.beginPath(); ctx.arc(n.x, n.y, n.r, 0, TAU); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  if (k.over) return;
+  const col = k.king ? (w.player && k.king === w.player.id ? '91,212,255' : '255,212,90') : k.count ? '255,150,80' : '255,212,90';
+  ctx.fillStyle = `rgba(${col},${0.1 + 0.04 * Math.sin(w.t * 4)})`;
+  ctx.beginPath(); ctx.arc(h.x, h.y, h.r, 0, TAU); ctx.fill();
+  ctx.strokeStyle = `rgba(${col},0.85)`; ctx.lineWidth = 10; ctx.stroke();
+  ctx.strokeStyle = `rgba(${col},0.3)`; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.arc(h.x, h.y, h.r * (0.55 + 0.4 * ((w.t * 0.6) % 1)), 0, TAU); ctx.stroke();
+  // crown glyph
+  ctx.fillStyle = `rgba(${col},0.35)`; ctx.beginPath();
+  const c = 60; ctx.moveTo(h.x - c, h.y + c * 0.5); ctx.lineTo(h.x - c, h.y - c * 0.3); ctx.lineTo(h.x - c * 0.5, h.y + c * 0.05); ctx.lineTo(h.x, h.y - c * 0.6); ctx.lineTo(h.x + c * 0.5, h.y + c * 0.05); ctx.lineTo(h.x + c, h.y - c * 0.3); ctx.lineTo(h.x + c, h.y + c * 0.5); ctx.closePath(); ctx.fill();
+}
+
 export function drawMinimap(ctx, w, size, me, crownId) {
   const s = size / 2 / ARENA_R;
   ctx.clearRect(0, 0, size, size);
@@ -401,6 +468,18 @@ export function drawMinimap(ctx, w, size, me, crownId) {
     ctx.beginPath(); ctx.arc(0, 0, (ARENA_R - BAND / 2) * s, i * sw, (i + 1) * sw); ctx.stroke();
   }
   if (w.pit) { ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(0, 0, w.pit * s, 0, TAU); ctx.fill(); }
+  if (w.moat) {
+    const m = w.moat;
+    ctx.strokeStyle = '#000'; ctx.lineWidth = (m.r1 - m.r0) * s; ctx.beginPath(); ctx.arc(0, 0, (m.r0 + m.r1) / 2 * s, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = '#7a6248'; ctx.lineWidth = Math.max(2, m.bw * 2 * s);
+    ctx.beginPath(); for (const a of m.bridges) { ctx.moveTo(Math.cos(a) * m.r0 * s, Math.sin(a) * m.r0 * s); ctx.lineTo(Math.cos(a) * m.r1 * s, Math.sin(a) * m.r1 * s); } ctx.stroke();
+  }
+  if (w.koth && !w.koth.over) {
+    const h = w.koth.hill;
+    ctx.fillStyle = 'rgba(255,212,90,0.35)'; ctx.strokeStyle = '#ffd45a'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(h.x * s, h.y * s, Math.max(5, h.r * s), 0, TAU); ctx.fill(); ctx.stroke();
+    if (w.koth.next) { ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.arc(w.koth.next.x * s, w.koth.next.y * s, Math.max(5, h.r * s), 0, TAU); ctx.stroke(); ctx.setLineDash([]); }
+  }
   ctx.fillStyle = '#8a8095';
   for (const q of w.pillars || []) { ctx.beginPath(); ctx.arc(q.x * s, q.y * s, Math.max(2, q.r * s), 0, TAU); ctx.fill(); }
   ctx.fillStyle = 'rgba(255,90,60,0.6)';

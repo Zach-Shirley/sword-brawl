@@ -102,3 +102,8 @@ button.primary:active { transform: translateY(2px); box-shadow: 0 2px 0 #5c0f14;
   #cds { justify-content: flex-start; }
   h1 { font-size: 30px; }
 }
+#banner { position: absolute; left: 50%; top: 38%; transform: translate(-50%, -50%); font-size: 28px; font-weight: 800; color: #fff; text-shadow: 0 2px 8px #000; text-align: center; pointer-events: none; }
+#banner small { display: block; font-size: 14px; font-weight: 600; color: #ffd45a; margin-top: 4px; }
+#tag.hill { font-size: 14px; color: #fff; }
+#tag.hill b { color: #ffd45a; }
+#tag.hill .me { color: #5bd4ff; }

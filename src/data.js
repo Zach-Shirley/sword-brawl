@@ -10,6 +10,7 @@ export const WEAPONS = {
   crystal: { name: 'Crystal Blade', blade: '#c9a6ff', edge: '#f3e9ff', hilt: '#3d2a66', style: 'sword', glow: '#b98cff', ach: 'parrymaster' },
   flame: { name: 'Ember Brand', blade: '#ff9a3c', edge: '#ffe2a8', hilt: '#3a1a10', style: 'sword', glow: '#ff6a1f', ach: 'titan' },
   voidW: { name: 'Void Fang', blade: '#3b2a5a', edge: '#b98cff', hilt: '#120a1c', style: 'katana', glow: '#6a3cff', ach: 'pitfall' },
+  troll: { name: 'Troll Maul', blade: '#5e7d5a', edge: '#a3c49b', hilt: '#3b2a1a', style: 'hammer', ach: 'bridgetroll' },
   gold: { name: 'Crown Sabre', blade: '#ffd45a', edge: '#fff3c4', hilt: '#7a3b12', style: 'katana', glow: '#ffcf40', ach: 'champion' },
 };
 export const OUTFITS = {
@@ -26,6 +27,7 @@ export const OUTFITS = {
   sun: { name: 'Sunbearer', body: '#f2c94c', trim: '#c0392b', helm: 'round', plume: '#ff7a3c', ach: 'collector' },
   mason: { name: 'Stonewarden', body: '#8a8095', trim: '#3d3646', helm: 'crest', plume: '#c9b8d3', ach: 'slammer' },
   dawn: { name: 'Dawnguard', body: '#f4a259', trim: '#5b2a86', helm: 'crown', plume: null, ach: 'dawn' },
+  hillcrown: { name: 'Hillcrown', body: '#2f6f5e', trim: '#ffd45a', helm: 'crown', plume: null, ach: 'hillking' },
   storm: { name: 'Stormcaller', body: '#3d5a80', trim: '#98c1d9', helm: 'horns', plume: '#e0fbfc', ach: 'heavy2' },
 };
 
@@ -52,6 +54,8 @@ export const ACHIEVEMENTS = [
   { id: 'slammer', name: 'Wall-Slam', desc: 'A foe you slam into a pillar is knocked out.', check: (r) => (r.slamKos || 0) >= 1 },
   { id: 'pitfall', name: 'Into the Dark', desc: 'Ring-out a foe into the Hollow pit.', check: (r) => (r.pitKos || 0) >= 1 },
   { id: 'dawn', name: 'Daily Grind', desc: 'Reach 300 might in a daily arena.', check: (r, c) => !!c.daily && r.maxMass >= 300 },
+  { id: 'bridgetroll', name: 'Bridge Troll', desc: 'Ring-out 2 foes into the Moat in one life.', check: (r) => (r.moatKos || 0) >= 2 },
+  { id: 'hillking', name: 'King of the Hill', desc: 'Win a Hill match on Normal or Hard.', check: (r, c) => !!c.hillWin },
   { id: 'veteran', name: 'Veteran', desc: 'Play 25 lives.', check: (r, c) => c.totals.lives >= 25 },
   { id: 'collector', name: 'Collector', desc: 'Collect 2,000 orbs in total.', check: (r, c) => c.totals.orbs + r.orbs >= 2000 },
 ];

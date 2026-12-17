@@ -1,4 +1,4 @@
-import { createWorld, stepWorld, respawnPlayer, statsFor, leaderboard, DT, TAU, angDiff, DIFFS, LAYOUTS, LAYOUT_IDS, TWISTS, dailySpec } from './game.js';
+import { createWorld, stepWorld, respawnPlayer, statsFor, leaderboard, DT, TAU, angDiff, DIFFS, LAYOUTS, LAYOUT_IDS, TWISTS, dailySpec, HILL } from './game.js';
 import { render, drawMinimap, fx, spawnParts, floatText, updateFx, cam, drawFighterPublic } from './render.js';
 import { WEAPONS, OUTFITS, ACHIEVEMENTS } from './data.js';
 import { initAudio, setMuted, sfx, audio } from './audio.js';
@@ -8,11 +8,11 @@ const KEY = ID + '.save';
 const $ = (id) => document.getElementById(id);
 
 // ---------- save ----------
-const DEFAULT_SAVE = { v: 1, name: '', diff: 'normal', arena: 'classic', shake: true, muted: false, weapon: 'sword', outfit: 'recruit', ach: {}, totals: { lives: 0, orbs: 0, kos: 0, ringouts: 0, parries: 0 }, best: {}, records: [], arenaBest: {}, daily: {}, seenHelp: false };
+const DEFAULT_SAVE = { v: 1, name: '', diff: 'normal', arena: 'classic', shake: true, muted: false, weapon: 'sword', outfit: 'recruit', ach: {}, totals: { lives: 0, orbs: 0, kos: 0, ringouts: 0, parries: 0 }, best: {}, records: [], arenaBest: {}, daily: {}, seenHelp: false, playMode: 'brawl', koth: {} };
 function loadSave() {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
-    if (raw && typeof raw === 'object') return { ...DEFAULT_SAVE, ...raw, totals: { ...DEFAULT_SAVE.totals, ...(raw.totals || {}) }, ach: { ...(raw.ach || {}) }, best: { ...(raw.best || {}) }, records: Array.isArray(raw.records) ? raw.records : [], arenaBest: { ...(raw.arenaBest || {}) }, daily: { ...(raw.daily || {}) } };
+    if (raw && typeof raw === 'object') return { ...DEFAULT_SAVE, ...raw, totals: { ...DEFAULT_SAVE.totals, ...(raw.totals || {}) }, ach: { ...(raw.ach || {}) }, best: { ...(raw.best || {}) }, records: Array.isArray(raw.records) ? raw.records : [], arenaBest: { ...(raw.arenaBest || {}) }, daily: { ...(raw.daily || {}) }, koth: { ...(raw.koth || {}) } };
   } catch (e) { /* ignore */ }
   return structuredClone(DEFAULT_SAVE);
 }
@@ -45,7 +45,7 @@ const pickLayout = () => (save.arena === 'random' || !LAYOUTS[save.arena] ? LAYO
 let world = createWorld({ layout: pickLayout(), diff: save.diff, seed: (Math.random() * 1e9) | 0, noPlayer: true, cosmetics: COSMETICS });
 let mode = 'menu'; // menu | play | pause | dead
 let hitstop = 0, acc = 0, lastT = performance.now();
-let spectate = null, achTimer = 0, newFeats = [];
+let spectate = null, achTimer = 0, newFeats = [], respawnT = 0;
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 if (isTouch) document.body.classList.add('touch');
 window.__sb = { get world() { return world; }, get mode() { return mode; }, save, fx, cam };
@@ -54,7 +54,11 @@ function startGame(fresh, daily) {
   initAudio();
   save.name = ($('nameIn').value || '').trim().slice(0, 14);
   persist();
-  if (daily) {
+  respawnT = 0; $('banner').classList.add('hidden');
+  if (!daily && save.playMode === 'koth') {
+    world = createWorld({ layout: pickLayout(), diff: save.diff, seed: (Math.random() * 1e9) | 0, playerName: save.name || 'You', weapon: save.weapon, outfit: save.outfit, cosmetics: COSMETICS, mode: 'koth' });
+    setTimeout(() => toast('⛰ Stand in the gold circle to score. Alone = triple points.'), 300);
+  } else if (daily) {
     const d = dailySpec(dailyDate());
     world = createWorld({ layout: d.layout, twist: d.twist, diff: d.diff, seed: d.seed, playerName: save.name || 'You', weapon: save.weapon, outfit: save.outfit, cosmetics: COSMETICS });
     world.dailyKey = d.key;
@@ -66,7 +70,8 @@ function startGame(fresh, daily) {
     respawnPlayer(world);
   }
   cam.x = world.player.x; cam.y = world.player.y;
-  $('tag').classList.toggle('hidden', !world.dailyKey);
+  $('tag').classList.toggle('hidden', !world.dailyKey && !world.koth);
+  $('tag').classList.toggle('hill', !!world.koth);
   if (world.dailyKey) $('tag').textContent = `★ Daily · ${TWISTS[world.twist].name}`;
   newFeats = [];
   mode = 'play';
@@ -109,7 +114,7 @@ let pressSwing = false, pressParry = false, pressRoll = false;
 window.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT') { if (e.key === 'Enter') { e.preventDefault(); startGame(false); } return; }
   const k = e.key.toLowerCase();
-  if (mode === 'dead' && (k === 'enter' || k === ' ')) { e.preventDefault(); startGame(false); return; }
+  if (mode === 'dead' && (k === 'enter' || k === ' ')) { e.preventDefault(); if (!$('dead').classList.contains('hidden')) startGame(false); return; }
   if (mode === 'menu' && k === 'enter') { startGame(false); return; }
   if (k === 'p' || k === 'escape') { togglePause(); return; }
   if (k === 'm') { toggleMute(); return; }
@@ -249,6 +254,9 @@ function toMenu() {
 function refreshMenu() {
   $('nameIn').value = save.name;
   for (const b of $('diffSeg').children) b.classList.toggle('on', b.dataset.d === save.diff);
+  if (save.playMode !== 'koth') save.playMode = 'brawl';
+  for (const b of $('modeSeg').children) b.classList.toggle('on', b.dataset.m === save.playMode);
+  $('playBtn').textContent = save.playMode === 'koth' ? 'FIGHT FOR THE HILL' : 'FIGHT';
   if (save.arena !== 'random' && !LAYOUTS[save.arena]) save.arena = 'classic';
   for (const b of $('arenaSeg').children) b.classList.toggle('on', b.dataset.l === save.arena);
   $('arenaDesc').textContent = save.arena === 'random' ? 'A different arena each fresh match.' : LAYOUTS[save.arena].desc;
@@ -262,6 +270,7 @@ function refreshMenu() {
   $('bestLine').textContent = parts.length ? 'Best might — ' + parts.join(' · ') : 'Tip: parry a swing to earn a double-damage riposte.';
   syncChecks();
 }
+for (const b of $('modeSeg').children) b.onclick = () => { save.playMode = b.dataset.m; persist(); refreshMenu(); sfx('ui'); };
 for (const b of $('diffSeg').children) b.onclick = () => { save.diff = b.dataset.d; persist(); refreshMenu(); sfx('ui'); };
 for (const b of $('arenaSeg').children) b.onclick = () => {
   save.arena = b.dataset.l; persist(); refreshMenu(); sfx('ui');
@@ -278,6 +287,8 @@ function renderRecords() {
   $('recArena').innerHTML = ab.join('');
   const days = Object.keys(save.daily).sort().reverse().slice(0, 7);
   $('recDaily').innerHTML = days.length ? days.map((k) => `<span>${k.slice(5)}: <b>${save.daily[k]}</b></span>`).join(' · ') : '<span class="muted">Play the daily arena to start a streak of bests.</span>';
+  const hl = ['easy', 'normal', 'hard'].filter((d) => save.koth[d]).map((d) => { const k = save.koth[d]; return `${DIFFS[d].name}: best <b>${k.best}</b> pts · ${k.wins} win${k.wins === 1 ? '' : 's'} in ${k.played}`; });
+  $('recHill').innerHTML = hl.length ? hl.join('<br>') : '<span class="muted">Play a King of the Hill match to set a score.</span>';
   const t = save.totals;
   $('recTotals').textContent = `${t.lives} lives · ${t.kos} knockouts · ${t.ringouts} ring-outs · ${t.parries} parries · ${t.orbs} orbs`;
 }
@@ -333,7 +344,7 @@ function renderFeats() {
 // ---------- achievements ----------
 function checkFeats() {
   const p = world.player; if (!p) return;
-  const ctxA = { diff: world.diff, totals: save.totals, daily: !!world.dailyKey };
+  const ctxA = { diff: world.diff, totals: save.totals, daily: !!world.dailyKey, hillWin: !!world.hillWin };
   for (const a of ACHIEVEMENTS) {
     if (save.ach[a.id]) continue;
     if (a.check(p.rs, ctxA)) {
@@ -358,6 +369,7 @@ function endLife(ev, cause) {
   const rs = p.rs;
   save.totals.lives++; save.totals.orbs += rs.orbs; save.totals.kos += rs.kos; save.totals.ringouts += rs.ringouts; save.totals.parries += rs.parries;
   const best = Math.floor(rs.maxMass);
+  if (world.koth) { checkFeats(); persist(); return; } // hill lives count toward totals and feats only
   save.best[world.diff] = Math.max(save.best[world.diff] || 0, best);
   const ak = `${world.diff}:${world.layout}`;
   const arenaRecord = best > (save.arenaBest[ak] || 0) && rs.time > 5;
@@ -383,7 +395,7 @@ function endLife(ev, cause) {
   if (cause === 'quit') return;
   const killer = ev && ev.by;
   $('deadTitle').textContent = ev.cause === 'fall' ? 'You fell!' : 'Knocked out';
-  $('deadBy').textContent = killer ? (ev.cause === 'fall' ? `Ring-out by ${killer.name}` : ev.cause === 'spike' ? `Pinned on spikes by ${killer.name}` : ev.cause === 'slam' ? `Slammed into a pillar by ${killer.name}` : `By ${killer.name} (${Math.floor(killer.mass)} might)`) : ev.cause === 'spike' ? 'The spikes got you.' : ev.cause === 'slam' ? 'Slammed into a pillar.' : world.pit && Math.hypot(ev.x, ev.y) < world.pit + 60 ? 'You fell into the pit.' : 'The edge gave way.';
+  $('deadBy').textContent = killer ? (ev.cause === 'fall' ? `Ring-out by ${killer.name}` : ev.cause === 'spike' ? `Pinned on spikes by ${killer.name}` : ev.cause === 'slam' ? `Slammed into a pillar by ${killer.name}` : `By ${killer.name} (${Math.floor(killer.mass)} might)`) : ev.cause === 'spike' ? 'The spikes got you.' : ev.cause === 'slam' ? 'Slammed into a pillar.' : world.pit && Math.hypot(ev.x, ev.y) < world.pit + 60 ? 'You fell into the pit.' : world.moat && Math.hypot(ev.x, ev.y) < world.moat.r1 + 40 && Math.hypot(ev.x, ev.y) > world.moat.r0 - 40 ? 'You fell into the moat.' : 'The edge gave way.';
   const mins = Math.floor(rs.time / 60), secs = Math.floor(rs.time % 60);
   $('deadStats').innerHTML = [
     ['Best might', best], ['Knockouts', rs.kos], ['Best rank', rs.bestRank > 90 ? '-' : '#' + rs.bestRank],
@@ -392,8 +404,36 @@ function endLife(ev, cause) {
   const notes = [dailyNote, topRank === 1 && save.records.length > 1 ? '🏅 New all-time record!' : topRank ? `🏅 Records: #${topRank}` : '', !topRank && arenaRecord ? `Best on ${LAYOUTS[world.layout].name} (${DIFFS[world.diff].name})` : ''].filter(Boolean);
   $('deadFeats').innerHTML = notes.map((n) => `<div class="newrec">${n}</div>`).join('') + newFeats.map((a) => `<div class="newfeat">🏆 <b>${a.name}</b> — ${a.desc}</div>`).join('');
   spectate = killer && killer.alive ? killer : null;
+  $('againBtn').innerHTML = 'FIGHT AGAIN <small>(Enter)</small>';
   setTimeout(() => { if (mode === 'dead') showScreen('dead'); }, 900);
   mode = 'dead';
+}
+
+// ---------- King of the Hill match end ----------
+function finishMatch() {
+  if (mode !== 'play' && mode !== 'pause') return;
+  const p = world.player;
+  const order = leaderboard(world, 999); // same order as the in-match board
+  const rank = order.indexOf(p) + 1;
+  world.hillWin = rank === 1 && world.diff !== 'easy';
+  if (p.alive) endLife(null, 'koth');
+  else checkFeats();
+  const k = save.koth[world.diff] || { best: 0, wins: 0, played: 0 };
+  const pts = Math.floor(p.hill);
+  const rec = pts > k.best;
+  k.best = Math.max(k.best, pts); k.played++; if (rank === 1) k.wins++;
+  save.koth[world.diff] = k; persist();
+  respawnT = 0; $('banner').classList.add('hidden');
+  $('deadTitle').textContent = rank === 1 ? '👑 King of the Hill!' : 'Match over';
+  $('deadBy').textContent = rank === 1 ? `You won with ${pts} points.` : `You placed #${rank} of ${order.length}. ${order[0].name} won with ${Math.floor(order[0].hill)}.`;
+  const t = Math.round(p.hillT), kt = Math.round(p.kingT);
+  $('deadStats').innerHTML = [['Points', pts], ['Place', '#' + rank], ['Knockouts', p.mKos], ['In the hill', t + 's'], ['Alone on it', kt + 's'], ['Knocked out', p.mDeaths]].map(([a, b]) => `<div><b>${b}</b>${a}</div>`).join('');
+  const notes = [rec && k.played > 1 ? `New best on ${DIFFS[world.diff].name}: ${pts}` : ''].filter(Boolean);
+  $('deadFeats').innerHTML = notes.map((n) => `<div class="newrec">${n}</div>`).join('') + newFeats.map((a) => `<div class="newfeat">🏆 <b>${a.name}</b> — ${a.desc}</div>`).join('');
+  $('againBtn').innerHTML = 'NEW MATCH <small>(Enter)</small>';
+  spectate = order[0].alive ? order[0] : null;
+  mode = 'dead';
+  setTimeout(() => { if (mode === 'dead') showScreen('dead'); }, 1200);
 }
 
 // ---------- events → juice ----------
@@ -449,9 +489,20 @@ function handleEvents() {
           floatText(p.x, p.y - statsFor(p.mass).r - 40, `KO +${gain}`, '#ffd45a', 26, 1.3);
           fx.shake = Math.max(fx.shake, 10);
         }
-        if (e.f === p) endLife(e);
+        if (e.f === p) {
+          if (world.koth) {
+            endLife(e, 'koth');
+            respawnT = 3; spectate = e.by && e.by.alive ? e.by : null;
+            const how = e.by ? (e.cause === 'fall' ? `Ring-out by ${e.by.name}` : `By ${e.by.name}`) : e.cause === 'fall' ? 'You fell' : 'Knocked out';
+            $('banner').innerHTML = `${how}<small id="bannerT"></small>`; $('banner').classList.remove('hidden');
+          } else endLife(e);
+        }
         break;
       }
+      case 'hillWarn': toast('⛰ The hill moves soon: follow the dashed ring'); break;
+      case 'hillMove': sfx('crack', 0.6); break;
+      case 'king': if (e.f === p) { sfx('ach', 0.6); floatText(p.x, p.y - statsFor(p.mass).r - 40, 'KING! ×3', '#5bd4ff', 24, 1.2); } break;
+      case 'hillEnd': finishMatch(); break;
     }
   }
   world.events.length = 0;
@@ -470,16 +521,25 @@ function updateHud(dt) {
   if (!p) return crown;
   let html = '';
   let mine = false;
-  lb.forEach((f, i) => { if (f === p) mine = true; html += `<li class="${f === p ? 'me' : ''}"><span class="n">${i + 1}. ${esc(f.name)}</span><span>${Math.floor(f.mass)}</span></li>`; });
-  let rank = 1; for (const f of world.fighters) if (f.alive && f !== p && f.mass > p.mass) rank++;
-  if (!mine && p.alive) html += `<li class="me sep"><span class="n">${rank}. ${esc(p.name)}</span><span>${Math.floor(p.mass)}</span></li>`;
+  const K = !!world.koth, val = (f) => Math.floor(K ? f.hill : f.mass);
+  lb.forEach((f, i) => { if (f === p) mine = true; html += `<li class="${f === p ? 'me' : ''}"><span class="n">${i + 1}. ${esc(f.name)}</span><span>${val(f)}</span></li>`; });
+  let rank = 1;
+  if (K) { for (const f of world.fighters) if (f !== p && (f.hill > p.hill || (f.hill === p.hill && f.mass > p.mass))) rank++; }
+  else for (const f of world.fighters) if (f.alive && f !== p && f.mass > p.mass) rank++;
+  if (!mine && (p.alive || K)) html += `<li class="me sep"><span class="n">${rank}. ${esc(p.name)}</span><span>${val(p)}</span></li>`;
+  if (K) {
+    const k = world.koth, left = Math.max(0, HILL.dur - world.t);
+    const inHill = p.alive && Math.hypot(p.x - k.hill.x, p.y - k.hill.y) < k.hill.r;
+    const st = k.over ? 'Match over' : inHill ? (k.king === p.id ? '<span class="me">KING +3/s</span>' : 'Contested +1/s') : k.king ? `${esc((world.fighters.find((f) => f.id === k.king) || {}).name || '')} holds the hill` : k.count ? 'Hill contested' : 'Hill is empty';
+    $('tag').innerHTML = `⛰ <b>${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}</b> · ${Math.floor(p.hill)} pts · ${st}`;
+  }
   $('board').innerHTML = html;
   const S = statsFor(p.mass);
   $('hpfill').style.width = Math.max(0, p.hp / S.maxHp * 100) + '%';
   $('hptext').textContent = `${Math.max(0, Math.ceil(p.hp))} / ${Math.round(S.maxHp)}`;
   $('might').textContent = Math.floor(p.mass);
   $('kos').textContent = p.rs.kos;
-  $('rank').textContent = p.alive ? rank : '-';
+  $('rank').textContent = p.alive || world.koth ? rank : '-';
   $('cdParry').classList.toggle('off', p.parryCd > 0 || p.state === 'parry');
   $('cdRoll').classList.toggle('off', p.rollCd > 0 || p.state === 'roll');
   $('tParry').classList.toggle('off', p.parryCd > 0 || p.state === 'parry');
@@ -511,6 +571,11 @@ function frame(now) {
       if (n === 5) acc = 0;
     }
     updateFx(dt);
+    if (mode === 'play' && world.koth && world.player && !world.player.alive && respawnT > 0) {
+      respawnT -= dt;
+      const bt = $('bannerT'); if (bt) bt.textContent = `Back in ${Math.max(1, Math.ceil(respawnT))}… your points are kept`;
+      if (respawnT <= 0) { respawnPlayer(world); $('banner').classList.add('hidden'); spectate = null; cam.x = world.player.x; cam.y = world.player.y; }
+    }
     if (mode === 'play') {
       achTimer -= dt; if (achTimer <= 0) { achTimer = 0.5; checkFeats(); }
       tickHint(dt);
@@ -518,7 +583,7 @@ function frame(now) {
   }
   // camera focus
   let focus = null;
-  if (mode === 'play' || mode === 'pause') focus = world.player;
+  if (mode === 'play' || mode === 'pause') focus = world.player.alive || !spectate || !spectate.alive ? world.player : spectate;
   else if (mode === 'dead') focus = spectate && spectate.alive ? spectate : null;
   else { const lb = leaderboard(world, 1); focus = lb[0] || null; }
   if (focus || mode !== 'dead') render(ctx, world, W, H, dpr, { focus, shake: save.shake, crown: crownId });

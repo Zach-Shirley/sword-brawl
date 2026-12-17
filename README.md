@@ -4,7 +4,9 @@ A melee arena .io game for the browser. Wind up, swing, parry and dodge-roll aga
 
 **Twist:** the edge of the arena crumbles, and the more hurt a fighter is, the farther a hit sends them. Knock a wounded foe off a falling edge for a ring-out.
 
-**Arenas:** Classic (open ring), Hollow (a central pit to fall into) and Pillars (solid pillars; a hard knock into one is a wall-slam).
+**Arenas:** Classic (open ring), Hollow (a central pit to fall into), Pillars (solid pillars; a hard knock into one is a wall-slam) and Moat (an island ringed by a chasm, crossed by four narrow bridges).
+
+**King of the Hill:** a 3-minute match. Stand in the gold circle to score, 3 points a second alone and 1 when it's shared. The hill moves every 36 seconds, and a dashed ring shows where it goes next. You respawn after a knockout and keep your points.
 
 **Daily arena:** one seeded arena per local date (Normal), with a rotating twist: Glass Floor, Heavy Blows, Spike Storm, Feast or Land of Giants. Records keep your top 10 lives, the best per arena and difficulty, and daily bests.
 
