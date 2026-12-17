@@ -378,7 +378,7 @@ function kill(w, t, cause, byF) {
     }
   }
   if (by) {
-    if (t.mass >= 3 * by.mass) by.rs.giantKo = true;
+    if (t.mass >= 3 * by.mass && t.mass >= 150) by.rs.giantKo = true;
     const gain = Math.floor(10 + t.mass * (cause === 'fall' ? 0.35 : 0.2));
     by.mass += gain;
     by.hp = Math.min(statsFor(by.mass).maxHp, by.hp + statsFor(by.mass).maxHp * 0.25);

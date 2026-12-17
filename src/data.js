@@ -40,7 +40,7 @@ export const ACHIEVEMENTS = [
   { id: 'heavy2', name: 'Colossus', desc: 'Reach 1000 might.', check: (r) => r.maxMass >= 1000 },
   { id: 'titan', name: 'Titan', desc: 'Reach 2000 might.', check: (r) => r.maxMass >= 2000 },
   { id: 'champion', name: 'Champion', desc: 'Top the leaderboard.', check: (r) => r.bestRank <= 1 },
-  { id: 'giant', name: 'Giant Slayer', desc: 'Knock out a foe with 3x your might.', check: (r) => r.giantKo },
+  { id: 'giant', name: 'Giant Slayer', desc: 'Knock out a foe with 3x your might (150+).', check: (r) => r.giantKo },
   { id: 'parrymaster', name: 'Parry Master', desc: 'Parry 15 attacks in one life.', check: (r) => r.parries >= 15 },
   { id: 'survivor', name: 'Survivor', desc: 'Stay alive for 5 minutes.', check: (r) => r.time >= 300 },
   { id: 'hardtop', name: 'Hard Fought', desc: 'Reach the top 3 on Hard.', check: (r, c) => c.diff === 'hard' && r.bestRank <= 3 },
