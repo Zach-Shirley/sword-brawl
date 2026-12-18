@@ -61,25 +61,45 @@ export const MAUL_SHARE = 0.15;
 export function statsFor(m, cls) {
   const s = Math.sqrt(m);
   const k = Math.min(1, m / 2000);
-  const r = Math.min(90, 14 + 2.1 * s);
   const C = CLASSES[cls] || (cls === 'warlord' ? WARLORD : CLASSES.blade);
+  if (cls === 'warlord') {
+    // Warlords keep the original curve, so Warlord mode stays as balanced
+    const r = Math.min(90, 14 + 2.1 * s);
+    return {
+      r, reach: r + (44 + 1.1 * s) * C.reach, arc: C.arc, kb: C.kb, heavy: 0, vsBoss: 1, shaft: 0, zone: 0,
+      maxHp: (140 + 10 * s) * C.hp, dmg: (18 + 0.9 * s) * C.dmg, speed: 235 * Math.pow(1 + m / 1200, -0.3) * C.speed,
+      windup: (0.17 + 0.13 * k) * C.windup, swing: 0.13 + 0.07 * k, recover: (0.2 + 0.14 * k) * C.recover,
+    };
+  }
+  // Growth has no ceiling: the body keeps widening and swings keep slowing, so a giant is a big, slow target.
+  // The weapon outgrows the body only slowly (no sweeping the map). Hits on smaller foes land harder the bigger the
+  // size gap (resolveHit), so a giant one-shots fresh spawns while evenly matched fights keep their pace.
+  const r = 14 + 2.1 * s;
+  const slow = Math.log2(Math.max(1, m / 2000)); // extra slowness past 2,000 might
   return {
     r,
-    reach: r + (44 + 1.1 * s) * C.reach,
+    reach: r + (44 + 0.6 * s) * C.reach,
     arc: C.arc,
     kb: C.kb,
     heavy: C.heavy || 0, // maul: drawn with a big head
     vsBoss: C.vsBoss || 1, // damage multiplier against a Warlord
     shaft: C.shaft || 0, // spear: a hit inside the shaft zone lands with the shaft, for less damage and knockback
     zone: C.zone || 0, // shaft zone: gap between bodies under this share of the spear's length
-    maxHp: (140 + 10 * s) * (C.hp || 1),
-    dmg: (18 + 0.9 * s) * C.dmg,
-    speed: 235 * Math.pow(1 + m / 1200, -0.3) * (C.speed || 1),
-    windup: (0.17 + 0.13 * k) * C.windup,
-    swing: 0.13 + 0.07 * k,
-    recover: (0.2 + 0.14 * k) * C.recover,
+    maxHp: 140 + 10 * s,
+    dmg: (18 + 0.9 * s + GROW.dmg * m) * C.dmg, // keeps rising with might; resolveHit adds the size-gap bonus
+    speed: 235 * Math.pow(1 + m / 1200, -0.3),
+    windup: (0.17 + 0.13 * k + 0.06 * slow) * C.windup,
+    swing: 0.13 + 0.07 * k + 0.03 * slow,
+    recover: (0.2 + 0.14 * k + 0.06 * slow) * C.recover,
   };
 }
+// Bots gang up on the biggest fighter once it passes GANG.min might; bigger bonus while it recovers from a swing.
+// read: bots parry a foe over readRatio times their size at parry*read+0.1 (up to readMax).
+export const GANG = { min: 400, bounty: 260, punish: 200, readRatio: 2, read: 2, readMax: 0.8 };
+// Growth tuning: damage bonus from the size gap ((attacker/target)^edge, up to edgeMax; a smaller attacker gets
+// (target/attacker)^under, up to underMax: giants are easier to hurt), and knockback resistance: full knockback up
+// to resFrom might, then ((resFrom+80)/(mass+80))^res.
+export const GROW = { dmg: 0.07, edge: 0.3, edgeMax: 8, under: 0.3, underMax: 2, res: 0.35, resFrom: 60 };
 // Cached per fighter: stats only change with might or class. Saves thousands of small objects a second.
 export function fstats(f) {
   if (f._sm !== f.mass || f._sc !== f.cls) { f._s = statsFor(f.mass, f.cls); f._sm = f.mass; f._sc = f.cls; }
@@ -542,13 +562,18 @@ export function resolveHit(w, a, t, S) {
   const rip = a.swingMult > 1;
   const close = S.shaft && Math.hypot(t.x - a.x, t.y - a.y) - TS.r - S.r < (S.reach - S.r) * S.zone;
   const sh = close ? (w.war ? WAR.shaft : S.shaft) : 1;
-  const dmg = S.dmg * a.swingMult * sh * (t.boss ? S.vsBoss : 1);
+  // size gap: a bigger attacker hits harder, and a smaller one finds the gaps in a giant (GROW)
+  const rel = (a.mass + 80) / (t.mass + 80);
+  const gap = a.boss || t.boss ? 1 : rel >= 1 ? Math.min(GROW.edgeMax, Math.pow(rel, GROW.edge)) : Math.min(GROW.underMax, Math.pow(1 / rel, GROW.under));
+  const dmg = S.dmg * a.swingMult * sh * gap * (t.boss ? S.vsBoss : 1);
   t.hp -= dmg; t.regenDelay = 3; t.lastHitBy = a.id; t.lastHitT = w.t;
   const hurt = 1 - clamp(t.hp / TS.maxHp, 0, 1); // the more hurt, the farther you fly
   a.rs.hits++; a.rs.dmg += dmg;
   const ratio = Math.sqrt((a.mass + 80) / (t.mass + 80));
   if (t.boss && w.war && !w.war.over) a.wp += dmg / WAR.per;
-  const k = (t.boss ? WARLORD.kbTaken : 1) * w.mod.kb * S.kb * sh * 480 * clamp(ratio, 0.5, 2.2) * (rip ? 1.5 : 1) * (1 + 2.6 * hurt * hurt);
+  // knockback: strong against small fighters; medium and large ones resist it more the bigger they are (GROW.res)
+  const res = t.boss ? WARLORD.kbTaken : Math.pow((GROW.resFrom + 80) / (Math.max(t.mass, GROW.resFrom) + 80), GROW.res);
+  const k = res * w.mod.kb * S.kb * sh * 480 * clamp(ratio, 0.5, 2.2) * (rip ? 1.5 : 1) * (1 + 2.6 * hurt * hurt);
   const ang = Math.atan2(t.y - a.y, t.x - a.x);
   const gk = w.gale && w.gale.state === 'blow' && !t.boss ? 1 + GALE.kb * Math.max(0, Math.cos(ang - w.gale.dir)) : 1;
   t.kx += Math.cos(ang) * k * gk; t.ky += Math.sin(ang) * k * gk;
@@ -655,11 +680,13 @@ function botThink(w, f, dt) {
     const delay = sk.react * (0.7 + rand() * 0.6);
     const r = rand();
     const away = Math.atan2(dy, dx);
-    if (r < sk.parry && f.parryCd <= 0) {
+    // a giant's swing is slow and easy to read: parry it far more often
+    const pc = e.mass > f.mass * GANG.readRatio && !e.boss ? Math.min(GANG.readMax, sk.parry * GANG.read + 0.1) : sk.parry;
+    if (r < pc && f.parryCd <= 0) {
       // aim for the parry window; reaction delay makes it hit or miss naturally
       const wantStart = Math.max(delay, remain + 0.03 - PARRY_ACTIVE * 0.5);
       b.pend = { t: wantStart, act: 'parry' }; b.pend_aim = Math.atan2(-dy, -dx);
-    } else if (r < sk.parry + sk.roll && f.rollCd <= 0) {
+    } else if (r < pc + sk.roll && f.rollCd <= 0) {
       const side = rand() < 0.5 ? 1 : -1;
       b.rx = Math.cos(away + side * 0.9); b.ry = Math.sin(away + side * 0.9);
       b.pend = { t: Math.max(delay, remain - 0.12), act: 'roll' };
@@ -694,6 +721,7 @@ function botThink(w, f, dt) {
     let sc = -dist;
     sc += (1 - e.hp / fstats(e).maxHp) * 200;
     if (b.mood === 'war' && e.boss) sc += 1200;
+    else if (e.id === w.bigId && !w.team) sc += GANG.bounty * sk.aggr + (e.state === 'recover' || e.state === 'stun' ? GANG.punish * sk.punish : 0); // gang up on the giant, above all while it recovers
     else if (ratio > 2.5) sc -= 400 * (1 - sk.aggr);
     if (ratio < 0.15 && dist > S.reach + 60) sc -= 500; // giants don't chase specks across the map
     if (e.grace > 0 || e.rs.time < 0) sc -= 300;
@@ -928,6 +956,10 @@ function applyAvoid(w, f, S) {
 // --- World step --------------------------------------------------------
 export function stepWorld(w, dt = DT) {
   w.t += dt;
+  // the biggest fighter draws a crowd: bots gang up on a runaway giant
+  let big = null;
+  for (const f of w.fighters) if (f.alive && !f.boss && (!big || f.mass > big.mass)) big = f;
+  w.bigId = big && big.mass >= GANG.min ? big.id : 0;
   // collapses
   w.collapseT -= dt;
   const active = w.sectors.filter((s) => s.s !== 0).length;

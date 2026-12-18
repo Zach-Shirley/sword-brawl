@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, stepWorld, statsFor, respawnPlayer, DIFFS, PARRY_ACTIVE, ROLL_IFRAME, galePush, dailySpec, CLASSES, WAR, WARLORD, leaderboard, addFighter, resolveHit, fstats } from '../src/game.js';
+import { createWorld, stepWorld, statsFor, respawnPlayer, DIFFS, PARRY_ACTIVE, ROLL_IFRAME, galePush, dailySpec, CLASSES, WAR, WARLORD, leaderboard, addFighter, resolveHit, fstats, GROW } from '../src/game.js';
 import { ACHIEVEMENTS, WEAPONS, OUTFITS } from '../src/data.js';
 
 const lone = (diff = 'normal') => {
@@ -358,6 +358,7 @@ for (const cls of ['maul']) test(`${cls} blows deal extra damage to a Warlord on
   const boss = addFighter(w, { name: 'W', cls: 'warlord', mass: 900 });
   const bot = w.fighters.find((f) => !f.isPlayer && !f.boss);
   p.swingMult = 1; const hit = (t) => { const h0 = t.hp; resolveHit(w, p, t, fstats(p)); return h0 - t.hp; };
+  bot.mass = p.mass; bot.hp = fstats(bot).maxHp; // even sizes: no size-gap bonus
   for (const t of [boss, bot]) { t.state = 'idle'; t.grace = 0; t.x = p.x + 50; t.y = p.y; }
   const dB = hit(boss), dF = hit(bot);
   assert.ok(CLASSES[cls].vsBoss > 1 && Math.abs(dB / dF - CLASSES[cls].vsBoss) < 1e-6, `${dB} vs ${dF}`);
@@ -374,4 +375,35 @@ test('in Warlord mode the spear shaft lands harder (WAR.shaft) than elsewhere', 
   };
   const war = close('war'), brawl = close('brawl');
   assert.ok(Math.abs(brawl / war - CLASSES.spear.shaft / WAR.shaft) < 1e-6, `${brawl} vs ${war}`);
+});
+
+test('growth has no ceiling: bodies keep growing, reach grows slower than the body, giants one-shot fresh spawns', () => {
+  const a = statsFor(2000), b = statsFor(6000);
+  assert.ok(b.r > a.r * 1.5 && b.windup > a.windup && b.maxHp > a.maxHp);
+  assert.ok((b.reach - b.r) / b.r < (a.reach - a.r) / a.r, 'weapon shrinks relative to the body');
+  const hit = (am, tm) => {
+    const w = createWorld({ seed: 5 }); const p = w.player; p.swingMult = 1; p.mass = am;
+    const t = w.fighters.find((f) => !f.isPlayer); t.mass = tm; t.hp = fstats(t).maxHp; t.state = 'idle'; t.grace = 0; t.x = p.x + 80; t.y = p.y;
+    const h0 = t.hp; resolveHit(w, p, t, fstats(p)); return { d: h0 - t.hp, ko: !t.alive };
+  };
+  assert.ok(hit(900, 10).ko, 'a 900-might hit one-shots a fresh spawn');
+  assert.ok(Math.abs(hit(300, 300).d - statsFor(300).dmg) < 1e-6, 'even fights keep the base damage');
+  const under = hit(10, 900).d / statsFor(10).dmg;
+  assert.ok(under > 1.5 && under <= GROW.underMax + 1e-9, `small hitting a giant lands harder: ${under}`);
+});
+
+test('Warlords keep their original curve', () => {
+  const S = statsFor(2400, 'warlord');
+  assert.equal(S.r, 90);
+  assert.ok(Math.abs(S.dmg - (18 + 0.9 * Math.sqrt(2400))) < 1e-9);
+});
+
+test('knockback: small fighters fly, medium and large ones resist', () => {
+  const kb = (am, tm) => {
+    const w = createWorld({ seed: 5 }); const p = w.player; p.swingMult = 1; p.mass = am;
+    const t = w.fighters.find((f) => !f.isPlayer); t.mass = tm; t.hp = 1e6; t.state = 'idle'; t.grace = 0; t.kx = t.ky = 0; t.x = p.x + 80; t.y = p.y;
+    resolveHit(w, p, t, fstats(p)); return Math.hypot(t.kx, t.ky);
+  };
+  assert.ok(kb(2000, 20) > kb(2000, 400) * 1.4, 'a small fighter flies much farther than a medium one');
+  assert.ok(kb(300, 300) < kb(20, 20), 'evenly matched medium fighters knock each other less than tiny ones do');
 });
