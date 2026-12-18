@@ -569,7 +569,9 @@ export function resolveHit(w, a, t, S) {
   // size gap: a bigger attacker hits harder, and a smaller one finds the gaps in a giant (GROW)
   const rel = (a.mass + 80) / (t.mass + 80);
   const gap = a.boss || t.boss ? 1 : rel >= 1 ? Math.min(GROW.edgeMax, Math.pow(rel, GROW.edge)) : Math.min(GROW.underMax, Math.pow(1 / rel, GROW.under));
-  const dmg = S.dmg * a.swingMult * sh * gap * (t.boss ? S.vsBoss : 1);
+  // a Warlord takes hits on the original damage curve, so Warlord mode keeps its balance however big the fighters get
+  const base = t.boss ? (18 + 0.9 * Math.sqrt(a.mass)) * (CLASSES[a.cls] || CLASSES.blade).dmg : S.dmg;
+  const dmg = base * a.swingMult * sh * gap * (t.boss ? S.vsBoss : 1);
   t.hp -= dmg; t.regenDelay = 3; t.lastHitBy = a.id; t.lastHitT = w.t;
   const hurt = 1 - clamp(t.hp / TS.maxHp, 0, 1); // the more hurt, the farther you fly
   a.rs.hits++; a.rs.dmg += dmg;

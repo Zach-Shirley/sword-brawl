@@ -361,7 +361,8 @@ for (const cls of ['maul']) test(`${cls} blows deal extra damage to a Warlord on
   bot.mass = p.mass; bot.hp = fstats(bot).maxHp; // even sizes: no size-gap bonus
   for (const t of [boss, bot]) { t.state = 'idle'; t.grace = 0; t.x = p.x + 50; t.y = p.y; }
   const dB = hit(boss), dF = hit(bot);
-  assert.ok(CLASSES[cls].vsBoss > 1 && Math.abs(dB / dF - CLASSES[cls].vsBoss) < 1e-6, `${dB} vs ${dF}`);
+  const legacy = (18 + 0.9 * Math.sqrt(p.mass)) * CLASSES[cls].dmg; // Warlords take the original damage curve
+  assert.ok(CLASSES[cls].vsBoss > 1 && Math.abs(dB - legacy * CLASSES[cls].vsBoss) < 1e-6 && dF > 0, `${dB} vs ${dF}`);
 });
 
 test('in Warlord mode the spear shaft lands harder (WAR.shaft) than elsewhere', () => {
