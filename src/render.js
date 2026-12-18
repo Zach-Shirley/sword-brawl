@@ -321,6 +321,12 @@ function drawFighter(ctx, w, f, opts) {
     ctx.fillStyle = friend ? `rgba(255,255,255,${0.05 + 0.12 * k})` : `rgba(255,60,60,${0.06 + 0.2 * k})`;
     if (f.swingMult > 1) ctx.fillStyle = `rgba(255,210,60,${0.1 + 0.25 * k})`;
     ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, S.reach, f.face - S.arc / 2, f.face + S.arc / 2); ctx.closePath(); ctx.fill();
+    if (S.shaft && f.isPlayer) {
+      // your spear: shade the shaft zone so the sweet spot (the tip) reads
+      const zr = r + (S.reach - r) * S.zone;
+      ctx.fillStyle = 'rgba(0,0,0,0.28)';
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, zr, f.face - S.arc / 2, f.face + S.arc / 2); ctx.closePath(); ctx.fill();
+    }
   }
   if (f.state === 'swing') {
     const start = f.face - f.swingDir * S.arc / 2, cur = weaponAngle(f, S);

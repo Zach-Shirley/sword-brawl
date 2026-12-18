@@ -252,3 +252,15 @@ test('the 2026-12-18 daily kept its arena when Gale Peak was added', () => {
   const d = dailySpec(new Date(2026, 11, 18));
   assert.equal(d.layout, 'classic'); assert.equal(d.twist, 'feast');
 });
+
+test('Gale Peak: wind alone never blows an idle fighter off the edge', () => {
+  const w = createWorld({ layout: 'gale', seed: 8 });
+  const p = w.player; w.fighters = [p]; w.spikes = []; p.grace = 0;
+  w.collapseT = 1e9; // keep the edge solid for this check
+  w.gale.dir = 0; w.gale.state = 'blow'; w.gale.t = 30;
+  p.x = 1300; p.y = 0;
+  let fell = false;
+  for (let i = 0; i < 60 * 10; i++) { stepWorld(w); if (w.events.some((e) => e.type === 'fall')) fell = true; w.events.length = 0; }
+  assert.equal(fell, false);
+  assert.ok(p.x > 1450, `pushed toward the edge: ${p.x}`);
+});

@@ -102,6 +102,9 @@ function showHint() {
 function tickHint(dt) {
   const h = $('hint');
   if (h.classList.contains('hidden')) return;
+  // a gust warning outranks the tutorial line: fade it and hold its timer
+  if (world.gale && world.gale.state !== 'calm') { h.style.opacity = 0.12; return; }
+  if (hintStage < 2 || hintT <= 7) h.style.opacity = 1;
   hintT += dt;
   if (hintStage === 0 && hintT > 7) { hintStage = 1; hintT = 0; h.innerHTML = isTouch ? '<span style="color:#ff6b6b">Red wedge</span>? <b>PARRY</b> or <b>ROLL</b>' : 'A <span style="color:#ff6b6b">red wedge</span> is a foe winding up. Parry it for a <b style="color:#ffd45a">riposte</b>, or roll through.'; }
   else if (hintStage === 1 && hintT > 7) { hintStage = 2; hintT = 0; h.innerHTML = isTouch ? 'Orbs grow you · <span style="color:#ff9a5c">glowing edges</span> fall' : 'Grab orbs to grow. <span style="color:#ff9a5c">Glowing edges</span> are about to fall: knock foes off them!'; }
@@ -490,7 +493,7 @@ function handleEvents() {
           if (e.f === p) fx.flash = 1;
         }
         if (e.armored && v > 0.1) floatText(e.f.x, e.f.y - statsFor(e.f.mass, e.f.cls).r - 30, 'ARMOR', '#9fb4c8', 13);
-        if (e.shaft && e.by === p) floatText(e.f.x, e.f.y - statsFor(e.f.mass, e.f.cls).r - 30, 'SHAFT — back off', '#c9b8a0', 13);
+        if (e.shaft && e.by === p) floatText(e.f.x, e.f.y - statsFor(e.f.mass, e.f.cls).r - 30, 'SHAFT — step back to the tip', '#e0cfa8', 16);
         break;
       }
       case 'parry': {

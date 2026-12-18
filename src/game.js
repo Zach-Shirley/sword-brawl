@@ -83,7 +83,7 @@ export const LAYOUTS = {
   gale: { name: 'Gale Peak', desc: 'Gusts sweep the peak. Arrows warn which way; small fighters are pushed hardest.', pit: 0, pillars: 0, spikes: 0.6, gale: true },
 };
 // Gale Peak: calm, a warning, then a gust that pushes everyone one way. Hits carried downwind fly farther.
-export const GALE = { calm: [8, 12], warn: 2.5, blow: 3.5, push: 200, half: 300, kb: 0.8 };
+export const GALE = { calm: [8, 12], warn: 2.5, blow: 3.5, push: 200, half: 300, kb: 0.8, lee: 70 };
 export const galePush = (m) => GALE.push / (1 + m / GALE.half);
 // The daily pool was fixed before Moat existed, so earlier days keep their arena.
 const DAILY_OLD = ['classic', 'hollow', 'pillars'];
@@ -397,7 +397,14 @@ function step(w, f, dt) {
   let vx = mx * S.speed * moveMul, vy = my * S.speed * moveMul;
   if (f.state === 'roll') { const e = 1 - (f.st / ROLL_T) * 0.5; vx = f.rollDx * ROLL_SPEED * e; vy = f.rollDy * ROLL_SPEED * e; }
   f.vx = vx; f.vy = vy;
-  if (w.gale && w.gale.state === 'blow') { const g = galePush(f.mass); vx += Math.cos(w.gale.dir) * g; vy += Math.sin(w.gale.dir) * g; }
+  if (w.gale && w.gale.state === 'blow') {
+    // the wind drives you toward the edge but dies away at the lip: only a hit sends you over
+    const c = Math.cos(w.gale.dir), sn = Math.sin(w.gale.dir);
+    let g = galePush(f.mass);
+    const fd = Math.hypot(f.x, f.y);
+    if (fd > 1 && f.x * c + f.y * sn > 0) g *= clamp((effR(w, Math.atan2(f.y, f.x)) - fd - GALE.lee) / 220, 0, 1);
+    vx += c * g; vy += sn * g;
+  }
   f.x += (vx + f.kx) * dt; f.y += (vy + f.ky) * dt;
   const fr = Math.exp(-4.5 * dt); f.kx *= fr; f.ky *= fr;
 
