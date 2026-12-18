@@ -503,8 +503,9 @@ function finishTeam() {
 }
 
 // ---------- events → juice ----------
+const NOBODY = {}; // the menu world has no player: a knockout with no killer must not count as "by you"
 function handleEvents() {
-  const p = world.player;
+  const p = world.player || NOBODY;
   const near = (x, y) => { const d = Math.hypot(x - cam.x, y - cam.y); return Math.max(0, 1 - d / (900 / cam.z * 0.9)); };
   for (const e of world.events) {
     const mine = p && (e.f === p || e.by === p);
@@ -651,6 +652,11 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 let crownId = 0, frames = 0, fpsT = 0;
 window.__sb.perf = { fps: 0 };
 function frame(now) {
+  // keep the loop alive whatever happens in one frame: an error used to freeze the game until a reload
+  requestAnimationFrame(frame);
+  try { tick(now); } catch (err) { console.error(err); }
+}
+function tick(now) {
   let dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
   frames++; fpsT += dt; if (fpsT >= 1) { window.__sb.perf.fps = frames / fpsT; frames = 0; fpsT = 0; }
   const running = mode === 'play' || mode === 'dead' || mode === 'menu';
@@ -688,7 +694,6 @@ function frame(now) {
   else render(ctx, world, W, H, dpr, { focus: null, shake: save.shake, crown: crownId });
   if (mode !== 'menu') crownId = updateHud(dt);
   else crownId = (leaderboard(world, 1)[0] || {}).id || 0;
-  requestAnimationFrame(frame);
 }
 
 refreshMenu();
