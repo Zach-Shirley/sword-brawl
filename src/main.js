@@ -10,7 +10,7 @@ const KEY = ID + '.save';
 const $ = (id) => document.getElementById(id);
 
 // ---------- save ----------
-const DEFAULT_SAVE = { v: 1, name: '', diff: 'normal', arena: 'classic', shake: true, muted: false, weapon: 'sword', outfit: 'recruit', ach: {}, totals: { lives: 0, orbs: 0, kos: 0, ringouts: 0, parries: 0 }, best: {}, records: [], arenaBest: {}, daily: {}, seenHelp: false, playMode: 'brawl', koth: {}, team: {}, seenMoat: false, cls: 'blade', seenGale: false, war: {} };
+const DEFAULT_SAVE = { v: 1, name: '', diff: 'normal', arena: 'classic', shake: true, muted: false, weapon: 'sword', outfit: 'recruit', ach: {}, totals: { lives: 0, orbs: 0, kos: 0, ringouts: 0, parries: 0 }, best: {}, records: [], arenaBest: {}, daily: {}, seenHelp: false, playMode: 'brawl', koth: {}, team: {}, seenMoat: false, cls: 'blade', seenGale: false, war: {}, seenIce: false };
 function loadSave() {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
@@ -76,6 +76,7 @@ function startGame(fresh, daily) {
   $('tag').classList.toggle('hidden', !world.dailyKey && !inMatch());
   $('tag').classList.toggle('hill', inMatch());
   if (world.gale && !save.seenGale) { save.seenGale = true; persist(); setTimeout(() => toast('🌬 Gusts push you the way the chevrons point. Lean into the wind.'), inMatch() || world.dailyKey ? 3600 : 300); }
+  if (world.ice && !save.seenIce) { save.seenIce = true; persist(); setTimeout(() => toast('❄ Slick ice: you slide, and hits fly farther. Brake early near the edge.'), inMatch() || world.dailyKey ? 3600 : 300); }
   if (world.moat && !save.seenMoat) { save.seenMoat = true; persist(); setTimeout(() => toast('🌉 Cross the chasm on the four lit bridges'), inMatch() || world.dailyKey ? 3600 : 300); }
   if (world.dailyKey) $('tag').textContent = `★ Daily · ${TWISTS[world.twist].name}`;
   newFeats = [];

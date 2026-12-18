@@ -314,3 +314,30 @@ test('Warlord mode: a knockout costs 15% of your points; other modes keep them',
     else { assert.equal(p.hill, 40); assert.equal(ko.lost, 0); }
   }
 });
+
+test('Frozen Lake: you slide after letting go, knockback carries farther, and earlier dailies keep their arenas', () => {
+  const slide = (layout) => {
+    const w = createWorld({ layout, diff: 'normal', seed: 5 });
+    w.fighters = [w.player];
+    const p = w.player; p.x = 0; p.y = 0; p.grace = 0;
+    for (let i = 0; i < 60; i++) { p.input.mx = 1; p.input.my = 0; stepWorld(w); }
+    const x0 = p.x;
+    for (let i = 0; i < 60; i++) { p.input.mx = 0; stepWorld(w); }
+    return p.x - x0;
+  };
+  assert.ok(slide('classic') < 1);
+  assert.ok(slide('ice') > 40, 'momentum carries you on after you let go');
+  const knock = (layout) => {
+    const w = createWorld({ layout, diff: 'normal', seed: 5 });
+    w.fighters = [w.player];
+    const p = w.player; p.x = 0; p.y = 0; p.grace = 0; p.kx = 500;
+    for (let i = 0; i < 120; i++) { p.input.mx = 0; stepWorld(w); }
+    return p.x;
+  };
+  assert.ok(knock('ice') > knock('classic') * 1.1);
+  assert.equal(dailySpec(new Date(2026, 11, 18)).layout, 'classic');
+  // 2026-12-19 draws from the five-arena pool it was announced with; Frozen Lake joins from 12-20
+  assert.notEqual(dailySpec(new Date(2026, 11, 19)).layout, 'ice');
+  const seen = new Set(); for (let d = 20; d <= 31; d++) seen.add(dailySpec(new Date(2026, 11, d)).layout);
+  assert.ok(seen.size >= 3);
+});

@@ -90,14 +90,19 @@ export const LAYOUTS = {
   pillars: { name: 'Pillars', desc: 'Stone pillars: knock foes into them for a wall-slam.', pit: 0, pillars: 10, spikes: 0.5 },
   moat: { name: 'Moat', desc: 'An island ringed by a chasm. Four narrow bridges cross it.', pit: 0, pillars: 0, spikes: 0.6, moat: { r0: 640, r1: 900, bw: 95 } },
   gale: { name: 'Gale Peak', desc: 'Gusts sweep the peak. Arrows warn which way; small fighters are pushed hardest.', pit: 0, pillars: 0, spikes: 0.6, gale: true },
+  ice: { name: 'Frozen Lake', desc: 'Slick ice: you slide when you turn or stop, and knockback carries farther.', pit: 0, pillars: 0, spikes: 0.5, ice: true },
 };
 // Gale Peak: calm, a warning, then a gust that pushes everyone one way. Hits carried downwind fly farther.
 export const GALE = { calm: [8, 12], warn: 2.5, blow: 3.5, push: 200, half: 300, kb: 0.8, lee: 70 };
 export const galePush = (m) => GALE.push / (1 + m / GALE.half);
+// Frozen Lake: movement eases toward where you steer (grip, per second) and knockback fades slower.
+export const ICE = { grip: 3.5, kbFric: 3.9, edge: 1.35 };
 // The daily pool was fixed before Moat existed, so earlier days keep their arena.
 const DAILY_OLD = ['classic', 'hollow', 'pillars'];
 // Gale Peak joined on 2026-12-18, so that day keeps the four-arena pool it started with.
 const DAILY_18 = ['classic', 'hollow', 'pillars', 'moat'];
+// Frozen Lake joined on 2026-12-18 too, so 2026-12-19 keeps the five-arena pool it was announced with.
+const DAILY_19 = ['classic', 'hollow', 'pillars', 'moat', 'gale'];
 
 // King of the Hill: a 3-minute match. Stand in the hill to score; alone you score triple.
 export const HILL = { dur: 180, r: 240, move: 36, warn: 6, alone: 3, shared: 1 };
@@ -124,7 +129,7 @@ export function dailySpec(date = new Date()) {
   let h = 2166136261;
   for (const c of key) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); }
   const r = mulberry(h >>> 0);
-  const pool = key >= '2026-12-19' ? LAYOUT_IDS : key >= '2026-12-18' ? DAILY_18 : DAILY_OLD;
+  const pool = key >= '2026-12-20' ? LAYOUT_IDS : key >= '2026-12-19' ? DAILY_19 : key >= '2026-12-18' ? DAILY_18 : DAILY_OLD;
   return { key, seed: h >>> 0, layout: pool[Math.floor(r() * pool.length)], twist: TWIST_IDS[Math.floor(r() * TWIST_IDS.length)], diff: 'normal' };
 }
 
@@ -142,6 +147,7 @@ export function createWorld({ twist = 'none', layout = 'classic', diff = 'normal
   };
   const L = LAYOUTS[w.layout];
   w.pit = L.pit;
+  w.ice = !!L.ice;
   if (L.gale) w.gale = { state: 'calm', t: GALE.calm[0], dir: rand() * TAU };
   if (L.moat) { const o = rand() * TAU / 4; w.moat = { ...L.moat, bridges: [0, 1, 2, 3].map((i) => o + i * TAU / 4) }; }
   for (let i = 0; i < L.pillars; i++) {
@@ -322,7 +328,7 @@ function placeFighter(w, f, mass) {
   const S = statsFor(mass, f.cls);
   f.hp = S.maxHp; f.alive = true; f.state = 'idle'; f.st = 0; f.kx = f.ky = 0; f.grace = 2.0; f.fallT = 0;
   f.face = Math.atan2(-p.y, -p.x); f.aim = f.face; f.riposte = 0; f.freeze = 0; f.lastHitBy = 0; f.lastHitT = -99;
-  f.deadT = 0; f.parryCd = 0; f.rollCd = 0; f.stunT = 0;
+  f.deadT = 0; f.parryCd = 0; f.rollCd = 0; f.stunT = 0; f.vx = f.vy = 0;
 }
 
 export function respawnPlayer(w) {
@@ -430,6 +436,11 @@ function step(w, f, dt) {
   if (ml > 1) { mx /= ml; my /= ml; }
   let vx = mx * S.speed * moveMul, vy = my * S.speed * moveMul;
   if (f.state === 'roll') { const e = 1 - (f.st / ROLL_T) * 0.5; vx = f.rollDx * ROLL_SPEED * e; vy = f.rollDy * ROLL_SPEED * e; }
+  if (w.ice && f.state !== 'roll') {
+    // on ice you keep your momentum and only ease toward where you steer
+    const k = 1 - Math.exp(-ICE.grip * dt);
+    vx = f.vx + (vx - f.vx) * k; vy = f.vy + (vy - f.vy) * k;
+  }
   f.vx = vx; f.vy = vy;
   if (w.gale && w.gale.state === 'blow') {
     // the wind drives you toward the edge but dies away at the lip: only a hit sends you over
@@ -440,7 +451,7 @@ function step(w, f, dt) {
     vx += c * g; vy += sn * g;
   }
   f.x += (vx + f.kx) * dt; f.y += (vy + f.ky) * dt;
-  const fr = Math.exp(-4.5 * dt); f.kx *= fr; f.ky *= fr;
+  const fr = Math.exp(-(w.ice ? ICE.kbFric : 4.5) * dt); f.kx *= fr; f.ky *= fr;
 
   // edge / fall
   const d = Math.hypot(f.x, f.y);
@@ -580,6 +591,7 @@ function kill(w, t, cause, byF) {
       if (w.pit && Math.hypot(t.x, t.y) < w.pit + 40) by.rs.pitKos = (by.rs.pitKos || 0) + 1;
       const td = Math.hypot(t.x, t.y);
       if (w.moat && td > w.moat.r0 - 40 && td < w.moat.r1 + 40) by.rs.moatKos = (by.rs.moatKos || 0) + 1;
+      if (w.ice) by.rs.iceKos = (by.rs.iceKos || 0) + 1;
       if (w.gale && w.gale.state === 'blow') by.rs.galeKos = (by.rs.galeKos || 0) + 1;
     }
     if (by.cls === 'spear') by.rs.spearKos = (by.rs.spearKos || 0) + 1;
@@ -850,7 +862,7 @@ function applyAvoid(w, f, S) {
   const sec = sectorAt(w, a);
   let er = effR(w, a);
   if (sec.s === 1 && sk.edge > 0.3) er = ARENA_R - BAND;
-  const margin = 60 + 200 * sk.edge;
+  const margin = (60 + 200 * sk.edge) * (w.ice ? ICE.edge : 1);
   if (d > er - margin) {
     const push = clamp((d - (er - margin)) / margin, 0, 1) * (0.6 + sk.edge * 2.4);
     gx -= (f.x / d) * push; gy -= (f.y / d) * push;

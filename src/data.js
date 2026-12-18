@@ -32,6 +32,7 @@ export const OUTFITS = {
   hillcrown: { name: 'Hillcrown', body: '#2f6f5e', trim: '#ffd45a', helm: 'crown', plume: null, ach: 'hillking' },
   vanguard: { name: 'Vanguard', body: '#2d5fa8', trim: '#cfe4ff', helm: 'crest', plume: '#5bb4ff', ach: 'teamwin' },
   lancer: { name: 'Lancer', body: '#a33f2a', trim: '#e8d5a8', helm: 'crest', plume: '#e8d5a8', ach: 'longreach' },
+  glacier: { name: 'Glacier', body: '#bfe3f2', trim: '#4f7ea0', helm: 'hood', plume: '#ffffff', ach: 'thinice' },
   warbreaker: { name: 'Warbreaker', body: '#5a2620', trim: '#d4a24c', helm: 'horns', plume: '#ff5a3a', ach: 'warbreaker' },
   storm: { name: 'Stormcaller', body: '#3d5a80', trim: '#98c1d9', helm: 'horns', plume: '#e0fbfc', ach: 'heavy2' },
 };
@@ -64,6 +65,7 @@ export const ACHIEVEMENTS = [
   { id: 'teamwin', name: 'Banner Bearer', desc: 'Win a Team Brawl on Normal or Hard.', check: (r, c) => !!c.teamWin },
   { id: 'windborne', name: 'Windborne', desc: 'Ring-out 2 foes during gusts on Gale Peak in one life.', check: (r) => (r.galeKos || 0) >= 2 },
   { id: 'longreach', name: 'Long Reach', desc: '5 knockouts with the Spear in one life.', check: (r) => (r.spearKos || 0) >= 5 },
+  { id: 'thinice', name: 'Thin Ice', desc: 'Ring-out 3 foes on Frozen Lake in one life.', check: (r) => (r.iceKos || 0) >= 3 },
   { id: 'warbreaker', name: 'Warbreaker', desc: 'Land the felling blow on a Warlord.', check: (r) => (r.warFells || 0) >= 1 },
   { id: 'warwin', name: 'Giantsbane', desc: 'Win a Warlord match on Normal or Hard.', check: (r, c) => !!c.warWin },
   { id: 'veteran', name: 'Veteran', desc: 'Play 25 lives.', check: (r, c) => c.totals.lives >= 25 },

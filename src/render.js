@@ -63,8 +63,17 @@ export function render(ctx, w, W, H, dpr, opts) {
   const inView = (x, y, m) => x > vx0 - m && x < vx1 + m && y > vy0 - m && y < vy1 + m;
 
   // arena floor
-  ctx.fillStyle = '#2a2530';
+  ctx.fillStyle = w.ice ? '#26364a' : '#2a2530';
   ctx.beginPath(); ctx.arc(0, 0, ARENA_R, 0, TAU); ctx.fill();
+  if (w.ice) {
+    // Frozen Lake: pale sheen bands and hairline cracks frozen into the surface
+    ctx.strokeStyle = 'rgba(200,235,255,0.07)'; ctx.lineWidth = 40;
+    for (let i = 0; i < 7; i++) { ctx.beginPath(); ctx.moveTo(-ARENA_R, -1500 + i * 480); ctx.lineTo(ARENA_R, -1900 + i * 480); ctx.stroke(); }
+    ctx.strokeStyle = 'rgba(220,245,255,0.16)'; ctx.lineWidth = 3;
+    ctx.beginPath();
+    for (const pts of iceCracks) pts.forEach(([x, y], j) => (j ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    ctx.stroke();
+  }
   // tiles: rings and spokes
   ctx.strokeStyle = 'rgba(255,255,255,0.045)'; ctx.lineWidth = 3;
   ctx.beginPath();
@@ -78,6 +87,12 @@ export function render(ctx, w, W, H, dpr, opts) {
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, w.pit, 0, TAU); ctx.fill();
     ctx.strokeStyle = 'rgba(255,120,60,0.45)'; ctx.lineWidth = 8; ctx.stroke();
     ctx.strokeStyle = '#5b5068'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(0, 0, w.pit + 8, 0, TAU); ctx.stroke();
+  } else if (w.ice) {
+    // a snowflake at the centre
+    ctx.strokeStyle = 'rgba(210,240,255,0.22)'; ctx.lineWidth = 8;
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) { const a = i * TAU / 6, c = Math.cos(a), s = Math.sin(a); ctx.moveTo(0, 0); ctx.lineTo(c * 160, s * 160); ctx.moveTo(c * 100, s * 100); ctx.lineTo(c * 100 + Math.cos(a + 0.7) * 45, s * 100 + Math.sin(a + 0.7) * 45); ctx.moveTo(c * 100, s * 100); ctx.lineTo(c * 100 + Math.cos(a - 0.7) * 45, s * 100 + Math.sin(a - 0.7) * 45); }
+    ctx.stroke();
   } else if (w.gale) {
     // compass rose for Gale Peak; the needle swings to the coming gust
     ctx.fillStyle = 'rgba(150,200,235,0.1)';
@@ -303,6 +318,21 @@ function weaponExt(f, S) {
     default: return 0.78;
   }
 }
+
+// fixed hairline cracks for Frozen Lake (same every match)
+const iceCracks = (() => {
+  let a = 1234567;
+  const r = () => { a = (a * 16807) % 2147483647; return a / 2147483647; };
+  const out = [];
+  for (let k = 0; k < 26; k++) {
+    const ang = r() * TAU, d = Math.sqrt(r()) * 1500;
+    let x = Math.cos(ang) * d, y = Math.sin(ang) * d, h = r() * TAU;
+    const pts = [[x, y]];
+    for (let j = 0; j < 5; j++) { h += (r() - 0.5) * 1.2; const L = 40 + r() * 90; x += Math.cos(h) * L; y += Math.sin(h) * L; pts.push([x, y]); }
+    out.push(pts);
+  }
+  return out;
+})();
 
 // The Warlord's look is its own: no outfit or skin a player can wear matches it.
 const BOSS_O = { body: '#3a1616', trim: '#c0392b', helm: 'horns', plume: null };
