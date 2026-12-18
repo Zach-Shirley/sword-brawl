@@ -442,8 +442,8 @@ function step(w, f, dt) {
     vx = f.vx + (vx - f.vx) * k; vy = f.vy + (vy - f.vy) * k;
   }
   f.vx = vx; f.vy = vy;
-  if (w.gale && w.gale.state === 'blow') {
-    // the wind drives you toward the edge but dies away at the lip: only a hit sends you over
+  if (w.gale && w.gale.state === 'blow' && !f.boss) {
+    // Warlords stand firm in the wind. For everyone else, the wind drives you toward the edge but dies away at the lip: only a hit sends you over
     const c = Math.cos(w.gale.dir), sn = Math.sin(w.gale.dir);
     let g = galePush(f.mass);
     const fd = Math.hypot(f.x, f.y);
@@ -545,7 +545,7 @@ function resolveHit(w, a, t, S) {
   if (t.boss && w.war && !w.war.over) a.wp += dmg / WAR.per;
   const k = (t.boss ? WARLORD.kbTaken : 1) * w.mod.kb * S.kb * sh * 480 * clamp(ratio, 0.5, 2.2) * (rip ? 1.5 : 1) * (1 + 2.6 * hurt * hurt);
   const ang = Math.atan2(t.y - a.y, t.x - a.x);
-  const gk = w.gale && w.gale.state === 'blow' ? 1 + GALE.kb * Math.max(0, Math.cos(ang - w.gale.dir)) : 1;
+  const gk = w.gale && w.gale.state === 'blow' && !t.boss ? 1 + GALE.kb * Math.max(0, Math.cos(ang - w.gale.dir)) : 1;
   t.kx += Math.cos(ang) * k * gk; t.ky += Math.sin(ang) * k * gk;
   let stun = (rip ? 0.32 : 0.17) * clamp(ratio * ratio, 0.3, 1.3);
   const armored = stun < 0.08 && (t.state === 'windup' || t.state === 'swing');
