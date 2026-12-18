@@ -1,4 +1,4 @@
-import { createWorld, stepWorld, respawnPlayer, statsFor, fstats, leaderboard, DT, TAU, angDiff, DIFFS, LAYOUTS, LAYOUT_IDS, TWISTS, dailySpec, HILL, TEAM, WAR, ally, CLASSES } from './game.js';
+import { createWorld, stepWorld, respawnPlayer, statsFor, fstats, leaderboard, DT, TAU, angDiff, DIFFS, LAYOUTS, LAYOUT_IDS, TWISTS, dailySpec, HILL, TEAM, WAR, ally, CLASSES, rollReady, parryReady, ROLL_CD, PARRY_CD } from './game.js';
 const MATCH_MODES = ['koth', 'team', 'war'];
 const roman = (n) => ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'][n - 1] || String(n);
 import { render, drawMinimap, fx, spawnParts, floatText, updateFx, cam, drawFighterPublic } from './render.js';
@@ -638,10 +638,11 @@ function updateHud(dt) {
   $('might').textContent = Math.floor(p.mass);
   $('kos').textContent = p.rs.kos;
   $('rank').textContent = p.alive || inMatch() ? rank : '-';
-  $('cdParry').classList.toggle('off', p.parryCd > 0 || p.state === 'parry');
-  $('cdRoll').classList.toggle('off', p.rollCd > 0 || p.state === 'roll');
-  $('tParry').classList.toggle('off', p.parryCd > 0 || p.state === 'parry');
-  $('tRoll').classList.toggle('off', p.rollCd > 0 || p.state === 'roll');
+  // chips are lit only when the move would actually happen now; the fill shows the cooldown coming back
+  $('cdParry').classList.toggle('off', !parryReady(p)); $('cdParry').style.setProperty('--f', p.state === 'parry' ? 0 : 1 - p.parryCd / PARRY_CD);
+  $('cdRoll').classList.toggle('off', !rollReady(p)); $('cdRoll').style.setProperty('--f', p.state === 'roll' ? 0 : 1 - p.rollCd / ROLL_CD);
+  $('tParry').classList.toggle('off', !parryReady(p));
+  $('tRoll').classList.toggle('off', !rollReady(p));
   $('ripo').classList.toggle('hidden', !(p.riposte > 0));
   return crown;
 }

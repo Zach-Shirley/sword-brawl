@@ -1,6 +1,6 @@
 # Sword Brawl.io
 
-A melee arena .io game for the browser. Wind up, swing, parry and dodge-roll against 20–36 bots. Collect orbs and knock out foes to gain might, with no ceiling: a bigger body, heavier hits and more health, but slower swings and an easier target. The weapon grows slower than the body. A giant one-shots small fighters and sends them flying, while medium and large fighters resist knockback. Smaller attackers hit a giant extra hard, and bots gang up on the biggest fighter.
+A melee arena .io game for the browser. Wind up, swing, parry and dodge-roll against 20–36 bots. Collect orbs and knock out foes to gain might, with no ceiling: a bigger body, heavier hits and more health, but slower swings and an easier target. The weapon grows slower than the body. A giant one-shots fighters far smaller than itself (about a fifth of its might or less) and sends them flying, while evenly matched fighters trade about five hits at any size, and medium and large fighters resist knockback. Smaller attackers hit a giant extra hard, and bots gang up on the biggest fighter.
 
 **Twist:** the edge of the arena crumbles, and the more hurt a fighter is, the farther a hit sends them. Knock a wounded foe off a falling edge for a ring-out.
 

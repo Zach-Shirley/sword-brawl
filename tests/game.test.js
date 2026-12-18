@@ -273,7 +273,7 @@ test('Warlord mode: a Warlord rises on time, damage scores points, the felling b
   assert.equal(boss.mass, WAR.mass);
   assert.ok(Math.hypot(boss.x, boss.y) <= WAR.r + 1);
   const S = statsFor(boss.mass, boss.cls), B = statsFor(boss.mass, 'blade');
-  assert.ok(Math.abs(S.maxHp / B.maxHp - WARLORD.hp) < 1e-9 && S.speed < B.speed && S.arc > B.arc);
+  assert.ok(Math.abs(S.maxHp - (140 + 10 * Math.sqrt(boss.mass)) * WARLORD.hp) < 1e-9 && S.speed < B.speed && S.arc > B.arc);
   assert.ok(!leaderboard(w, 99).includes(boss));
   // a lethal blow from one fighter: damage points plus the felling bonus
   const a = w.fighters.find((f) => !f.boss && f.alive);

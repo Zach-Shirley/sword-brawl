@@ -31,8 +31,8 @@ export const ARENA_R = 1900;
 export const BAND = 300; // depth of a collapsing edge sector
 export const SECTORS = 24;
 export const ARC = 2.6; // swing arc, radians (~150°)
-export const PARRY_ACTIVE = 0.2;
-export const PARRY_TOTAL = 0.42;
+export const PARRY_ACTIVE = 0.26;
+export const PARRY_TOTAL = 0.48;
 export const PARRY_CD = 0.55;
 export const ROLL_T = 0.3;
 export const ROLL_IFRAME = 0.26;
@@ -85,10 +85,10 @@ export function statsFor(m, cls) {
     vsBoss: C.vsBoss || 1, // damage multiplier against a Warlord
     shaft: C.shaft || 0, // spear: a hit inside the shaft zone lands with the shaft, for less damage and knockback
     zone: C.zone || 0, // shaft zone: gap between bodies under this share of the spear's length
-    maxHp: 140 + 10 * s,
+    maxHp: 140 + 10 * s + GROW.hp * m, // grows in step with damage, so evenly matched giants trade several hits
     dmg: (18 + 0.9 * s + GROW.dmg * m) * C.dmg, // keeps rising with might; resolveHit adds the size-gap bonus
     speed: 235 * Math.pow(1 + m / 1200, -0.3),
-    windup: (0.17 + 0.13 * k + 0.06 * slow) * C.windup,
+    windup: (0.17 + 0.13 * k + 0.06 * slow) * C.windup * GROW.wind, // a readable wind-up, so parries are fair
     swing: 0.13 + 0.07 * k + 0.03 * slow,
     recover: (0.2 + 0.14 * k + 0.06 * slow) * C.recover,
   };
@@ -99,7 +99,7 @@ export const GANG = { min: 400, bounty: 260, punish: 200, readRatio: 2, read: 2,
 // Growth tuning: damage bonus from the size gap ((attacker/target)^edge, up to edgeMax; a smaller attacker gets
 // (target/attacker)^under, up to underMax: giants are easier to hurt), and knockback resistance: full knockback up
 // to resFrom might, then ((resFrom+80)/(mass+80))^res.
-export const GROW = { dmg: 0.07, edge: 0.3, edgeMax: 8, under: 0.3, underMax: 2, res: 0.35, resFrom: 60 };
+export const GROW = { wind: 1.3, hp: 0.25, dmg: 0.07, edge: 0.3, edgeMax: 8, under: 0.3, underMax: 2, res: 0.35, resFrom: 60 };
 // Cached per fighter: stats only change with might or class. Saves thousands of small objects a second.
 export function fstats(f) {
   if (f._sm !== f.mass || f._sc !== f.cls) { f._s = statsFor(f.mass, f.cls); f._sm = f.mass; f._sc = f.cls; }
@@ -365,6 +365,9 @@ export function respawnPlayer(w) {
 }
 
 const canAct = (f) => f.state === 'idle' || (f.state === 'recover' && f.st > 0.5 * fstats(f).recover);
+// what the HUD chips show: can this fighter roll / parry right now?
+export const rollReady = (f) => f.rollCd <= 0 && (canAct(f) || f.state === 'recover');
+export const parryReady = (f) => f.parryCd <= 0 && canAct(f);
 
 function startSwing(w, f) {
   const S = fstats(f);
@@ -398,7 +401,8 @@ function step(w, f, dt) {
 
   const inp = f.input;
   // input buffering
-  for (const k of ['swing', 'parry', 'roll']) { if (inp[k]) f.buf[k] = 0.15; else f.buf[k] = Math.max(0, f.buf[k] - dt); }
+  // a roll pressed mid-swing is held a little longer, so it fires as soon as rolling is allowed again
+  for (const k of ['swing', 'parry', 'roll']) { if (inp[k]) f.buf[k] = k === 'roll' ? 0.3 : 0.15; else f.buf[k] = Math.max(0, f.buf[k] - dt); }
 
   f.st += dt;
   let moveMul = 1, turn = 16;
