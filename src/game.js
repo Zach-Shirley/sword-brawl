@@ -22,9 +22,9 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 // Difficulty only changes bot decision quality and arena density, never stats.
 export const DIFFS = {
-  easy: { name: 'Easy', hill: 0.45, bots: 20, orbs: 420, react: 0.5, parry: 0.05, roll: 0.07, aimErr: 0.42, edge: 0.4, spike: 0.35, punish: 0.12, aggr: 0.3, spacing: 0.12, collapse: [13, 18] },
-  normal: { name: 'Normal', hill: 0.7, bots: 28, orbs: 520, react: 0.33, parry: 0.2, roll: 0.16, aimErr: 0.24, edge: 0.7, spike: 0.65, punish: 0.4, aggr: 0.55, spacing: 0.4, collapse: [10, 15] },
-  hard: { name: 'Hard', hill: 0.9, bots: 36, orbs: 620, react: 0.16, parry: 0.55, roll: 0.32, aimErr: 0.08, edge: 0.95, spike: 0.95, punish: 0.9, aggr: 0.85, spacing: 0.9, collapse: [8, 12] },
+  easy: { name: 'Easy', hill: 0.45, war: 0.75, bots: 20, orbs: 420, react: 0.5, parry: 0.05, roll: 0.07, aimErr: 0.42, edge: 0.4, spike: 0.35, punish: 0.12, aggr: 0.3, spacing: 0.12, collapse: [13, 18] },
+  normal: { name: 'Normal', hill: 0.7, war: 0.7, bots: 28, orbs: 520, react: 0.33, parry: 0.2, roll: 0.16, aimErr: 0.24, edge: 0.7, spike: 0.65, punish: 0.4, aggr: 0.55, spacing: 0.4, collapse: [10, 15] },
+  hard: { name: 'Hard', hill: 0.9, war: 0.8, bots: 36, orbs: 620, react: 0.16, parry: 0.55, roll: 0.32, aimErr: 0.08, edge: 0.95, spike: 0.95, punish: 0.9, aggr: 0.85, spacing: 0.9, collapse: [8, 12] },
 };
 
 export const ARENA_R = 1900;
@@ -47,6 +47,11 @@ export const CLASSES = {
   spear: { name: 'Spear', desc: 'Narrow thrust with long reach. Up close only the shaft lands (70%): keep foes at the tip.', reach: 1.35, arc: 0.95, dmg: 0.97, windup: 1.1, recover: 1.15, kb: 1, shaft: 0.7, zone: 0.3 },
 };
 export const CLASS_IDS = Object.keys(CLASSES);
+// The Warlord (Warlord mode only): a slow giant with a wide, telegraphed sweep and a deep health pool.
+export const WARLORD = { name: 'Warlord', reach: 1.15, arc: 3.3, dmg: 1, windup: 1.7, recover: 1.5, kb: 1.25, hp: 4, speed: 0.8, kbTaken: 0.5 };
+// Warlord mode: a 3-minute match. Warlords rise one at a time, each wave bigger.
+// Score 1 point per 10 damage dealt to a Warlord and a bonus for the felling blow.
+export const WAR = { dur: 180, first: 8, gap: 10, mass: 900, step: 300, hp: 4, fell: 30, per: 10, r: 800 };
 // Share of bots that carry a spear. Drawn from its own RNG so arenas and bot sizes stay the same per seed.
 export const SPEAR_SHARE = 0.3;
 
@@ -54,7 +59,7 @@ export function statsFor(m, cls) {
   const s = Math.sqrt(m);
   const k = Math.min(1, m / 2000);
   const r = Math.min(90, 14 + 2.1 * s);
-  const C = CLASSES[cls] || CLASSES.blade;
+  const C = CLASSES[cls] || (cls === 'warlord' ? WARLORD : CLASSES.blade);
   return {
     r,
     reach: r + (44 + 1.1 * s) * C.reach,
@@ -62,9 +67,9 @@ export function statsFor(m, cls) {
     kb: C.kb,
     shaft: C.shaft || 0, // spear: a hit inside the shaft zone lands with the shaft, for less damage and knockback
     zone: C.zone || 0, // shaft zone: gap between bodies under this share of the spear's length
-    maxHp: 140 + 10 * s,
+    maxHp: (140 + 10 * s) * (C.hp || 1),
     dmg: (18 + 0.9 * s) * C.dmg,
-    speed: 235 * Math.pow(1 + m / 1200, -0.3),
+    speed: 235 * Math.pow(1 + m / 1200, -0.3) * (C.speed || 1),
     windup: (0.17 + 0.13 * k) * C.windup,
     swing: 0.13 + 0.07 * k,
     recover: (0.2 + 0.14 * k) * C.recover,
@@ -155,6 +160,7 @@ export function createWorld({ twist = 'none', layout = 'classic', diff = 'normal
     }
   }
   if (mode === 'team') w.team = { score: [0, 0], over: false, winner: -1, target: TEAM.target[diff] || 40, coord: [true, true] };
+  if (mode === 'war') w.war = { wave: 0, boss: 0, nextT: WAR.first, over: false, felled: 0 };
   if (mode === 'koth') { w.koth = { hill: null, next: null, moveT: HILL.move, over: false, king: 0, count: 0 }; w.koth.hill = pickHill(w, null, true); }
   for (let i = 0; i < Math.round(D.orbs * w.mod.orbs); i++) spawnOrb(w);
   if (!noPlayer) w.player = addFighter(w, { name: playerName, isPlayer: true, weapon, outfit, cls, team: w.team ? 0 : -1 });
@@ -248,6 +254,21 @@ function safeSpot(w, avoid) {
   return best;
 }
 
+// Warlords rise near the middle, as far from everyone as the middle allows.
+function warSpot(w) {
+  const rand = w.rand;
+  let best = { x: 0, y: w.pit ? w.pit + 200 : 0 }, bs = -1e9;
+  for (let k = 0; k < 20; k++) {
+    const a = rand() * TAU, d = Math.sqrt(rand()) * WAR.r;
+    const x = Math.cos(a) * d, y = Math.sin(a) * d;
+    if (blocked(w, x, y, 130)) continue;
+    let sc = 9999;
+    for (const f of w.fighters) if (f.alive) sc = Math.min(sc, Math.hypot(f.x - x, f.y - y));
+    if (sc > bs) { bs = sc; best = { x, y }; }
+  }
+  return best;
+}
+
 export function addFighter(w, o) {
   const rand = w.rand;
   const f = {
@@ -257,7 +278,7 @@ export function addFighter(w, o) {
     state: 'idle', st: 0, stunT: 0, swingDir: 1, swingId: 0, sweep: 0, hitSet: new Set(), swingMult: 1,
     parryCd: 0, rollCd: 0, riposte: 0, freeze: 0, grace: 2.0, regenDelay: 0, spikeCd: 0,
     lastHitBy: 0, lastHitT: -99, rollDx: 0, rollDy: 0, fallT: 0,
-    weapon: o.weapon, outfit: o.outfit, cls: CLASSES[o.cls] ? o.cls : 'blade', team: o.team ?? -1, hill: 0, hillT: 0, kingT: 0, mKos: 0, mDeaths: 0,
+    weapon: o.weapon, outfit: o.outfit, cls: CLASSES[o.cls] || o.cls === 'warlord' ? o.cls : 'blade', team: o.team ?? -1, boss: o.cls === 'warlord', wp: 0, hill: 0, hillT: 0, kingT: 0, mKos: 0, mDeaths: 0,
     input: { mx: 0, my: 0, aim: 0, swing: false, parry: false, roll: false },
     buf: { swing: 0, parry: 0, roll: 0 },
     rs: newRoundStats(), brain: null, skill: null,
@@ -274,7 +295,15 @@ export function addFighter(w, o) {
     if (!o.cls) f.cls = w.clsRand && w.clsRand() < w.spearShare ? 'spear' : 'blade';
     if (w.cosmetics) { f.weapon = w.cosmetics.weapons[Math.floor(rand() * w.cosmetics.weapons.length)]; f.outfit = w.cosmetics.outfits[Math.floor(rand() * w.cosmetics.outfits.length)]; }
   }
-  placeFighter(w, f, o.mass || START_MASS);
+  if (f.boss) {
+    // a giant never rolls and rarely parries; its reads still follow the difficulty
+    const D = w.D;
+    f.skill = { react: D.react, parry: D.parry * 0.3, roll: 0, aimErr: D.aimErr, edge: 1, spike: 1, punish: D.punish, aggr: 1, spacing: 0 };
+    f.brain.mood = 'hunt';
+    const p = warSpot(w);
+    placeFighter(w, f, o.mass);
+    f.x = p.x; f.y = p.y; f.face = Math.atan2(-p.y, -p.x); f.aim = f.face; f.grace = 1.2;
+  } else placeFighter(w, f, o.mass || START_MASS);
   w.fighters.push(f);
   return f;
 }
@@ -498,7 +527,8 @@ function resolveHit(w, a, t, S) {
   const hurt = 1 - clamp(t.hp / TS.maxHp, 0, 1); // the more hurt, the farther you fly
   a.rs.hits++; a.rs.dmg += dmg;
   const ratio = Math.sqrt((a.mass + 80) / (t.mass + 80));
-  const k = w.mod.kb * S.kb * sh * 480 * clamp(ratio, 0.5, 2.2) * (rip ? 1.5 : 1) * (1 + 2.6 * hurt * hurt);
+  if (t.boss && w.war && !w.war.over) a.wp += dmg / WAR.per;
+  const k = (t.boss ? WARLORD.kbTaken : 1) * w.mod.kb * S.kb * sh * 480 * clamp(ratio, 0.5, 2.2) * (rip ? 1.5 : 1) * (1 + 2.6 * hurt * hurt);
   const ang = Math.atan2(t.y - a.y, t.x - a.x);
   const gk = w.gale && w.gale.state === 'blow' ? 1 + GALE.kb * Math.max(0, Math.cos(ang - w.gale.dir)) : 1;
   t.kx += Math.cos(ang) * k * gk; t.ky += Math.sin(ang) * k * gk;
@@ -533,8 +563,10 @@ function kill(w, t, cause, byF) {
   if (by) {
     if (t.mass >= 3 * by.mass && t.mass >= 150) by.rs.giantKo = true;
     const gain = Math.floor(10 + t.mass * (cause === 'fall' ? 0.35 : 0.2));
-    by.mass += gain;
-    by.hp = Math.min(statsFor(by.mass, by.cls).maxHp, by.hp + statsFor(by.mass, by.cls).maxHp * 0.25);
+    if (!by.boss) {
+      by.mass += gain;
+      by.hp = Math.min(statsFor(by.mass, by.cls).maxHp, by.hp + statsFor(by.mass, by.cls).maxHp * 0.25);
+    }
     by.rs.kos++; by.rs.koTimes.push(w.t); by.mKos++;
     if (cause === 'fall') {
       by.rs.ringouts++;
@@ -547,6 +579,7 @@ function kill(w, t, cause, byF) {
     if (cause === 'spike') by.rs.spikeKos++;
     if (cause === 'slam') by.rs.slamKos = (by.rs.slamKos || 0) + 1;
     if (cause === 'riposte') by.rs.riposteKos++;
+    if (t.boss) { by.rs.warFells = (by.rs.warFells || 0) + 1; if (w.war && !w.war.over) by.wp += WAR.fell; }
     by.rs.maxMass = Math.max(by.rs.maxMass, by.mass);
   }
   if (w.team && !w.team.over && t.team >= 0) {
@@ -555,6 +588,7 @@ function kill(w, t, cause, byF) {
     w.team.score[side]++;
     if (w.team.score[side] >= w.team.target) { w.team.over = true; w.team.winner = side; w.events.push({ type: 'teamEnd' }); }
   }
+  if (t.boss && w.war) { w.war.felled++; w.war.boss = 0; w.war.nextT = WAR.gap; w.events.push({ type: 'warDown', f: t, by, wave: w.war.wave }); }
   w.events.push({ type: 'ko', f: t, by, cause, x: t.x, y: t.y, mass: t.mass, r: S.r });
 }
 
@@ -613,14 +647,16 @@ function botThink(w, f, dt) {
   // mood: farm orbs or hunt foes
   b.moodT -= 0.1;
   if (b.moodT <= 0) {
-    b.mood = w.koth && rand() < w.D.hill ? 'hill' : rand() < 0.1 + sk.aggr * 0.6 ? 'hunt' : 'farm'; b.moodT = 4 + rand() * 7;
+    b.mood = w.koth && rand() < w.D.hill ? 'hill' : w.war && w.war.boss && rand() < w.D.war ? 'war' : rand() < 0.1 + sk.aggr * 0.6 ? 'hunt' : 'farm'; b.moodT = 4 + rand() * 7;
     b.hox = (rand() - 0.5) * HILL.r; b.hoy = (rand() - 0.5) * HILL.r;
   }
   if (w.koth && b.mood === 'hill' && w.koth.over) b.mood = 'hunt';
+  if (b.mood === 'war' && !(w.war && w.war.boss)) b.mood = 'farm';
+  if (f.boss) b.mood = 'hunt';
   // skilled bots head for the next hill as soon as it is announced
   const hc = w.koth ? (w.koth.next && sk.edge > 0.8 ? w.koth.next : w.koth.hill) : null;
   const toHill = hc ? Math.hypot(hc.x - f.x, hc.y - f.y) : 0;
-  const range = b.mood === 'hunt' ? 520 : b.mood === 'hill' ? (toHill < hc.r + 300 ? 600 : 140 + S.reach) : 150 + S.reach;
+  const range = f.boss ? 900 : b.mood === 'war' ? 1600 : b.mood === 'hunt' ? 520 : b.mood === 'hill' ? (toHill < hc.r + 300 ? 600 : 140 + S.reach) : 150 + S.reach;
   // team play: skilled bots coordinate more often (decisions only, never stats)
   const coord = !!w.team && w.team.coord[f.team] && rand() < 0.35 + sk.spacing * 0.6;
   // choose target
@@ -632,7 +668,8 @@ function botThink(w, f, dt) {
     const ratio = e.mass / f.mass;
     let sc = -dist;
     sc += (1 - e.hp / statsFor(e.mass, e.cls).maxHp) * 200;
-    if (ratio > 2.5) sc -= 400 * (1 - sk.aggr);
+    if (b.mood === 'war' && e.boss) sc += 1200;
+    else if (ratio > 2.5) sc -= 400 * (1 - sk.aggr);
     if (ratio < 0.15 && dist > S.reach + 60) sc -= 500; // giants don't chase specks across the map
     if (e.grace > 0 || e.rs.time < 0) sc -= 300;
     if (e.id === b.target) sc += 120;
@@ -647,7 +684,7 @@ function botThink(w, f, dt) {
     if (sc > best) { best = sc; tgt = e; }
   }
   const lowHp = f.hp < S.maxHp * 0.3;
-  if (tgt && lowHp && tgt.mass > f.mass * 0.7 && rand() > sk.aggr * 0.5) tgt = null; // retreat
+  if (tgt && lowHp && !f.boss && tgt.mass > f.mass * 0.7 && rand() > sk.aggr * 0.5) tgt = null; // retreat
   // regroup: outnumbered nearby, fall back toward the nearest teammates unless the foe is open to a punish
   let regroup = null;
   if (coord && w.team.regroup !== false && sk.spacing >= 0.6) { // only bots that defend well can afford to back off
@@ -936,6 +973,7 @@ export function stepWorld(w, dt = DT) {
     for (let gx = cx - 1; gx <= cx + 1 && !taken; gx++) for (let gy = cy - 1; gy <= cy + 1 && !taken; gy++) {
       const cell = grid.get(gx * 1000 + gy); if (!cell) continue;
       for (const f of cell) {
+        if (f.boss) continue;
         const r = statsFor(f.mass, f.cls).r + 10;
         if ((f.x - o.x) ** 2 + (f.y - o.y) ** 2 < r * r) {
           f.mass += o.v; f.rs.orbs++; f.rs.maxMass = Math.max(f.rs.maxMass, f.mass);
@@ -957,15 +995,17 @@ export function stepWorld(w, dt = DT) {
   // hp scaling as mass changes: keep hp fraction sensible
   for (const f of F) {
     if (!f.alive) {
+      if (f.boss) { f.deadT += dt; continue; }
       if (!f.isPlayer) { f.deadT += dt; if (f.deadT > 2.5) placeFighter(w, f, START_MASS + Math.floor(Math.pow(w.rand(), 2) * 120)); }
       continue;
     }
     const S = statsFor(f.mass, f.cls);
     if (f.hp > S.maxHp) f.hp = S.maxHp;
     // slow mass decay for the very large keeps the leaderboard moving
-    if (f.mass > 600) f.mass -= f.mass * 0.0025 * dt;
+    if (f.mass > 600 && !f.boss) f.mass -= f.mass * 0.0025 * dt;
   }
   if (w.koth) stepHill(w, dt);
+  if (w.war) stepWar(w, dt);
   if (w.team && !w.team.over && w.t >= TEAM.dur) {
     const [a, b] = w.team.score;
     w.team.over = true; w.team.winner = a > b ? 0 : b > a ? 1 : -1;
@@ -993,6 +1033,22 @@ function stepGale(w, dt) {
   else { g.state = 'calm'; const [lo, hi] = GALE.calm; g.t = lo + w.rand() * (hi - lo); }
 }
 
+function stepWar(w, dt) {
+  const k = w.war;
+  // fallen Warlords leave the field once their knockout has played out
+  for (let i = w.fighters.length - 1; i >= 0; i--) { const f = w.fighters[i]; if (f.boss && !f.alive && f.deadT > 1.5) w.fighters.splice(i, 1); }
+  if (k.over) return;
+  if (w.t >= WAR.dur) { k.over = true; w.events.push({ type: 'warEnd' }); return; }
+  if (k.boss) return;
+  k.nextT -= dt;
+  if (k.nextT <= 3 && !k.warned) { k.warned = true; w.events.push({ type: 'warWarn', wave: k.wave + 1 }); }
+  if (k.nextT > 0) return;
+  k.wave++; k.warned = false;
+  const f = addFighter(w, { name: `Warlord ${['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'][k.wave - 1] || k.wave}`, cls: 'warlord', mass: WAR.mass + WAR.step * (k.wave - 1) });
+  k.boss = f.id;
+  w.events.push({ type: 'warRise', f, wave: k.wave });
+}
+
 function stepHill(w, dt) {
   const k = w.koth;
   if (k.over) return;
@@ -1011,5 +1067,6 @@ function stepHill(w, dt) {
 
 export function leaderboard(w, n = 8) {
   if (w.koth) return w.fighters.slice().sort((a, b) => b.hill - a.hill || b.mass - a.mass).slice(0, n);
+  if (w.war) return w.fighters.filter((f) => !f.boss).sort((a, b) => b.wp - a.wp || b.mass - a.mass).slice(0, n);
   return w.fighters.filter((f) => f.alive).sort((a, b) => b.mass - a.mass).slice(0, n);
 }

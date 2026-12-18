@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, stepWorld, statsFor, respawnPlayer, DIFFS, PARRY_ACTIVE, ROLL_IFRAME, galePush, dailySpec, CLASSES } from '../src/game.js';
+import { createWorld, stepWorld, statsFor, respawnPlayer, DIFFS, PARRY_ACTIVE, ROLL_IFRAME, galePush, dailySpec, CLASSES, WAR, WARLORD, leaderboard } from '../src/game.js';
 import { ACHIEVEMENTS, WEAPONS, OUTFITS } from '../src/data.js';
 
 const lone = (diff = 'normal') => {
@@ -263,4 +263,40 @@ test('Gale Peak: wind alone never blows an idle fighter off the edge', () => {
   for (let i = 0; i < 60 * 10; i++) { stepWorld(w); if (w.events.some((e) => e.type === 'fall')) fell = true; w.events.length = 0; }
   assert.equal(fell, false);
   assert.ok(p.x > 1450, `pushed toward the edge: ${p.x}`);
+});
+
+test('Warlord mode: a Warlord rises on time, damage scores points, the felling blow pays, the board leaves it out', () => {
+  const w = createWorld({ mode: 'war', diff: 'normal', seed: 4242, noPlayer: true });
+  while (w.t < WAR.first + 0.1) { stepWorld(w); w.events.length = 0; }
+  const boss = w.fighters.find((f) => f.boss);
+  assert.ok(boss && boss.alive && w.war.wave === 1 && w.war.boss === boss.id);
+  assert.equal(boss.mass, WAR.mass);
+  assert.ok(Math.hypot(boss.x, boss.y) <= WAR.r + 1);
+  const S = statsFor(boss.mass, boss.cls), B = statsFor(boss.mass, 'blade');
+  assert.ok(Math.abs(S.maxHp / B.maxHp - WARLORD.hp) < 1e-9 && S.speed < B.speed && S.arc > B.arc);
+  assert.ok(!leaderboard(w, 99).includes(boss));
+  // a lethal blow from one fighter: damage points plus the felling bonus
+  const a = w.fighters.find((f) => !f.boss && f.alive);
+  a.x = boss.x - 60; a.y = boss.y; a.face = 0; boss.grace = 0; boss.hp = 5; boss.state = 'idle';
+  const before = a.wp;
+  for (let i = 0; i < 120 && boss.alive; i++) { a.input.swing = true; a.input.aim = Math.atan2(boss.y - a.y, boss.x - a.x); a.brain = null; stepWorld(w); }
+  assert.ok(!boss.alive, 'the Warlord fell');
+  assert.ok(a.wp - before >= WAR.fell, 'felling bonus paid');
+  assert.equal(w.war.felled, 1);
+  for (let i = 0; i < 120; i++) stepWorld(w);
+  assert.ok(!w.fighters.includes(boss), 'a fallen Warlord leaves the field');
+  while (!w.war.boss) stepWorld(w);
+  assert.equal(w.war.wave, 2);
+  assert.equal(w.fighters.find((f) => f.boss).mass, WAR.mass + WAR.step);
+});
+
+test('Warlord mode ends at the bell; other modes have no Warlord', () => {
+  const w = createWorld({ mode: 'war', diff: 'easy', seed: 9, noPlayer: true });
+  let ended = 0;
+  while (w.t < WAR.dur + 0.5) { stepWorld(w); for (const e of w.events) if (e.type === 'warEnd') ended++; w.events.length = 0; }
+  assert.equal(ended, 1);
+  assert.ok(w.war.over && w.war.wave >= 1);
+  const b = createWorld({ diff: 'easy', seed: 9, noPlayer: true });
+  for (let i = 0; i < 60 * 20; i++) stepWorld(b);
+  assert.ok(!b.war && !b.fighters.some((f) => f.boss));
 });

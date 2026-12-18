@@ -208,9 +208,11 @@ export function render(ctx, w, W, H, dpr, opts) {
   ctx.globalAlpha = 1;
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  // hill off screen: an arrow at the screen edge points the way
-  if (w.koth && !w.koth.over && p && p.alive) {
-    const h = w.koth.hill;
+  // hill or Warlord off screen: an arrow on a ring around the player points the way
+  const boss = w.war && !w.war.over && w.war.boss ? w.fighters.find((f) => f.id === w.war.boss && f.alive) : null;
+  const goal = w.koth && !w.koth.over ? w.koth.hill : boss ? { x: boss.x, y: boss.y, r: statsFor(boss.mass, boss.cls).r } : null;
+  if (goal && p && p.alive) {
+    const h = goal;
     const hx = (h.x - cam.x) * z + W / 2, hy = (h.y - cam.y) * z + H / 2;
     if (hx < -h.r * z || hx > W + h.r * z || hy < -h.r * z || hy > H + h.r * z) {
       let tx = h.x, ty = h.y;
@@ -230,7 +232,7 @@ export function render(ctx, w, W, H, dpr, opts) {
       // on a ring around the player, clear of the HUD corners
       const rr = Math.min(W, H) * 0.4, ex = W / 2 + Math.cos(a) * rr, ey = H / 2 + Math.sin(a) * rr;
       ctx.save(); ctx.translate(ex, ey); ctx.rotate(a);
-      ctx.fillStyle = '#ffd45a'; ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.lineWidth = 3;
+      ctx.fillStyle = boss ? '#ff6a4a' : '#ffd45a'; ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.lineWidth = 3;
       ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(-10, -12); ctx.lineTo(-4, 0); ctx.lineTo(-10, 12); ctx.closePath(); ctx.stroke(); ctx.fill();
       ctx.restore();
     }
@@ -301,9 +303,12 @@ function weaponExt(f, S) {
   }
 }
 
+// The Warlord's look is its own: no outfit or skin a player can wear matches it.
+const BOSS_O = { body: '#3a1616', trim: '#c0392b', helm: 'horns', plume: null };
+const BOSS_W = { blade: '#5d6168', edge: '#ff7a4a', hilt: '#2a1208', style: 'axe', glow: '#ff3c1f' };
 function drawFighter(ctx, w, f, opts) {
   const S = statsFor(f.mass, f.cls), r = S.r;
-  const O = OUTFITS[f.outfit] || OUTFITS.recruit, Wp = WEAPONS[f.weapon] || WEAPONS.sword;
+  const O = f.boss ? BOSS_O : OUTFITS[f.outfit] || OUTFITS.recruit, Wp = f.boss ? BOSS_W : WEAPONS[f.weapon] || WEAPONS.sword;
   let scale = 1;
   if (f.state === 'fall') scale = Math.max(0.05, 1 - f.fallT / 0.6);
   ctx.save();
@@ -313,6 +318,11 @@ function drawFighter(ctx, w, f, opts) {
   if (f.team >= 0) {
     ctx.strokeStyle = f.team === 0 ? 'rgba(91,180,255,0.85)' : 'rgba(255,90,90,0.85)';
     ctx.lineWidth = Math.max(5, r * 0.14); ctx.beginPath(); ctx.arc(0, 0, r + ctx.lineWidth, 0, TAU); ctx.stroke();
+  }
+  if (f.boss) {
+    // a smouldering ring so the Warlord reads at any zoom
+    ctx.strokeStyle = `rgba(255,70,40,${0.35 + 0.2 * Math.sin(w.t * 4)})`; ctx.lineWidth = Math.max(6, r * 0.16);
+    ctx.beginPath(); ctx.arc(0, 0, r + ctx.lineWidth * 1.2, 0, TAU); ctx.stroke();
   }
   // telegraph
   if (f.state === 'windup') {
@@ -485,13 +495,13 @@ function drawLabel(ctx, w, f, z, opts, part) {
   ctx.lineWidth = 4 / z; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.lineJoin = 'round';
   const label = (opts.crown === f.id ? '♛ ' : '') + f.name;
   ctx.strokeText(label, f.x, y);
-  ctx.fillStyle = f.isPlayer ? '#ffe9a8' : f.team === 0 ? '#9fd4ff' : f.team === 1 ? '#ffaaaa' : '#e8e2ee';
+  ctx.fillStyle = f.isPlayer ? '#ffe9a8' : f.boss ? '#ff8a66' : f.team === 0 ? '#9fd4ff' : f.team === 1 ? '#ffaaaa' : '#e8e2ee';
   ctx.fillText(label, f.x, y);
     return;
   }
   const frac = f.hp / S.maxHp;
-  if (frac < 0.999 || f.isPlayer) {
-    const bw = Math.max(40, r * 2), bh = Math.max(4 / z, r * 0.14), by = f.y - r - bh * 3;
+  if (frac < 0.999 || f.isPlayer || f.boss) {
+    const bw = Math.max(40, r * (f.boss ? 2.6 : 2)), bh = Math.max(4 / z, r * 0.14), by = f.y - r - bh * 3;
     ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(f.x - bw / 2 - 1, by - 1, bw + 2, bh + 2);
     ctx.fillStyle = frac > 0.5 ? '#5bd46b' : frac > 0.25 ? '#f2c94c' : '#e5484d';
     ctx.fillRect(f.x - bw / 2, by, bw * Math.max(0, frac), bh);
@@ -590,6 +600,7 @@ export function drawMinimap(ctx, w, size, me, crownId) {
   for (const sp of w.spikes) { ctx.beginPath(); ctx.arc(sp.x * s, sp.y * s, Math.max(1.5, sp.r * s), 0, TAU); ctx.fill(); }
   for (const f of w.fighters) {
     if (!f.alive || f === me) continue;
+    if (f.boss) { ctx.fillStyle = '#ff4a2a'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(f.x * s, f.y * s, 5, 0, TAU); ctx.fill(); ctx.stroke(); continue; }
     const big = f.id === crownId;
     ctx.fillStyle = big ? '#ffd45a' : f.team === 0 ? 'rgba(91,180,255,0.85)' : f.team === 1 ? 'rgba(255,90,90,0.8)' : 'rgba(230,220,240,0.55)';
     ctx.beginPath(); ctx.arc(f.x * s, f.y * s, big ? 3.5 : Math.min(3, 1.2 + Math.sqrt(f.mass) * 0.05), 0, TAU); ctx.fill();

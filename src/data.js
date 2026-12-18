@@ -12,6 +12,7 @@ export const WEAPONS = {
   voidW: { name: 'Void Fang', blade: '#3b2a5a', edge: '#b98cff', hilt: '#120a1c', style: 'katana', glow: '#6a3cff', ach: 'pitfall' },
   troll: { name: 'Troll Maul', blade: '#5e7d5a', edge: '#a3c49b', hilt: '#3b2a1a', style: 'hammer', ach: 'bridgetroll' },
   zephyr: { name: 'Zephyr Blade', blade: '#d6f1ff', edge: '#ffffff', hilt: '#3a5a78', style: 'katana', glow: '#9fdcff', ach: 'windborne' },
+  warbrand: { name: 'Warbrand', blade: '#6a6f77', edge: '#ff8a5a', hilt: '#2a1208', style: 'cleaver', glow: '#ff4a2a', ach: 'warwin' },
   gold: { name: 'Crown Sabre', blade: '#ffd45a', edge: '#fff3c4', hilt: '#7a3b12', style: 'katana', glow: '#ffcf40', ach: 'champion' },
 };
 export const OUTFITS = {
@@ -31,6 +32,7 @@ export const OUTFITS = {
   hillcrown: { name: 'Hillcrown', body: '#2f6f5e', trim: '#ffd45a', helm: 'crown', plume: null, ach: 'hillking' },
   vanguard: { name: 'Vanguard', body: '#2d5fa8', trim: '#cfe4ff', helm: 'crest', plume: '#5bb4ff', ach: 'teamwin' },
   lancer: { name: 'Lancer', body: '#a33f2a', trim: '#e8d5a8', helm: 'crest', plume: '#e8d5a8', ach: 'longreach' },
+  warbreaker: { name: 'Warbreaker', body: '#5a2620', trim: '#d4a24c', helm: 'horns', plume: '#ff5a3a', ach: 'warbreaker' },
   storm: { name: 'Stormcaller', body: '#3d5a80', trim: '#98c1d9', helm: 'horns', plume: '#e0fbfc', ach: 'heavy2' },
 };
 
@@ -62,6 +64,8 @@ export const ACHIEVEMENTS = [
   { id: 'teamwin', name: 'Banner Bearer', desc: 'Win a Team Brawl on Normal or Hard.', check: (r, c) => !!c.teamWin },
   { id: 'windborne', name: 'Windborne', desc: 'Ring-out 2 foes during gusts on Gale Peak in one life.', check: (r) => (r.galeKos || 0) >= 2 },
   { id: 'longreach', name: 'Long Reach', desc: '5 knockouts with the Spear in one life.', check: (r) => (r.spearKos || 0) >= 5 },
+  { id: 'warbreaker', name: 'Warbreaker', desc: 'Land the felling blow on a Warlord.', check: (r) => (r.warFells || 0) >= 1 },
+  { id: 'warwin', name: 'Giantsbane', desc: 'Win a Warlord match on Normal or Hard.', check: (r, c) => !!c.warWin },
   { id: 'veteran', name: 'Veteran', desc: 'Play 25 lives.', check: (r, c) => c.totals.lives >= 25 },
   { id: 'collector', name: 'Collector', desc: 'Collect 2,000 orbs in total.', check: (r, c) => c.totals.orbs + r.orbs >= 2000 },
 ];

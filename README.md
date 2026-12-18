@@ -12,6 +12,8 @@ A melee arena .io game for the browser. Wind up, swing, parry and dodge-roll aga
 
 **Team Brawl:** Blue (you) vs Red, equal sides. Teammates can't hurt each other. Every knockout scores for the other side; first to 25/40/50 (Easy/Normal/Hard) or the leader after 3 minutes wins.
 
+**Warlord:** a 3-minute match against waves of giants. A Warlord rises near the middle (900 might, +300 each wave) with four times the health, a slow wide sweep and half the knockback taken. Everyone fights it, and the other fighters still fight each other. You score 1 point per 10 damage dealt to a Warlord and 30 for the felling blow; ring-outs count. Most points at the bell wins.
+
 **Daily arena:** one seeded arena per local date (Normal), with a rotating twist: Glass Floor, Heavy Blows, Spike Storm, Feast or Land of Giants. Records keep your top 10 lives, the best per arena and difficulty, and daily bests.
 
 Play: https://zach-shirley.github.io/sword-brawl/
