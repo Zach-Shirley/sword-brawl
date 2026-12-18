@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, stepWorld, statsFor, respawnPlayer, DIFFS, PARRY_ACTIVE, ROLL_IFRAME, galePush, dailySpec, CLASSES, WAR, WARLORD, leaderboard } from '../src/game.js';
+import { createWorld, stepWorld, statsFor, respawnPlayer, DIFFS, PARRY_ACTIVE, ROLL_IFRAME, galePush, dailySpec, CLASSES, WAR, WARLORD, leaderboard, addFighter, resolveHit, fstats } from '../src/game.js';
 import { ACHIEVEMENTS, WEAPONS, OUTFITS } from '../src/data.js';
 
 const lone = (diff = 'normal') => {
@@ -350,4 +350,15 @@ test('Maul: shorter reach, slower, harder hit and knockback; some bots carry one
   assert.ok(n >= 2 && n <= 12, `${n} mauls`);
   assert.deepEqual(a.fighters.map((f) => f.cls === 'spear'), b.fighters.map((f) => f.cls === 'spear'));
   assert.equal(createWorld({ seed: 4, cls: 'maul' }).player.cls, 'maul');
+});
+
+test('Maul blows deal extra damage to a Warlord only', () => {
+  const w = createWorld({ mode: 'war', seed: 5 });
+  const p = w.player; p.cls = 'maul';
+  const boss = addFighter(w, { name: 'W', cls: 'warlord', mass: 900 });
+  const bot = w.fighters.find((f) => !f.isPlayer && !f.boss);
+  p.swingMult = 1; const hit = (t) => { const h0 = t.hp; resolveHit(w, p, t, fstats(p)); return h0 - t.hp; };
+  for (const t of [boss, bot]) { t.state = 'idle'; t.grace = 0; t.x = p.x + 50; t.y = p.y; }
+  const dB = hit(boss), dF = hit(bot);
+  assert.ok(Math.abs(dB / dF - CLASSES.maul.vsBoss) < 1e-6, `${dB} vs ${dF}`);
 });

@@ -45,7 +45,7 @@ export const START_MASS = 10;
 export const CLASSES = {
   blade: { name: 'Blade', desc: 'Wide sweeping swing. Hits everything in front of you.', reach: 1, arc: ARC, dmg: 1, windup: 1, recover: 1, kb: 1 },
   spear: { name: 'Spear', desc: 'Narrow thrust with long reach. Up close only the shaft lands (70%): keep foes at the tip.', reach: 1.35, arc: 0.95, dmg: 0.97, windup: 1.1, recover: 1.15, kb: 1, shaft: 0.7, zone: 0.3 },
-  maul: { name: 'Maul', desc: 'Slow, heavy smash with short reach. Hits hardest and sends foes flying: the ring-out weapon.', reach: 0.85, arc: 1.9, dmg: 1.3, windup: 1.45, recover: 1.3, kb: 1.45, heavy: 1 },
+  maul: { name: 'Maul', desc: 'Slow, heavy smash with short reach. Hits hardest and sends foes flying: the ring-out weapon.', reach: 0.85, arc: 1.9, dmg: 1.3, windup: 1.45, recover: 1.3, kb: 1.45, heavy: 1, vsBoss: 1.25 }, // vsBoss: a Warlord barely moves, so maul blows crack its armour instead
 };
 export const CLASS_IDS = Object.keys(CLASSES);
 // The Warlord (Warlord mode only): a slow giant with a wide, telegraphed sweep and a deep health pool.
@@ -519,7 +519,7 @@ function sweepHits(w, f, S, p0, p1) {
   }
 }
 
-function resolveHit(w, a, t, S) {
+export function resolveHit(w, a, t, S) {
   if (t.grace > 0) return;
   if (t.state === 'roll' && t.st < ROLL_IFRAME) {
     t.rs.dodges++;
@@ -541,7 +541,7 @@ function resolveHit(w, a, t, S) {
   const rip = a.swingMult > 1;
   const close = S.shaft && Math.hypot(t.x - a.x, t.y - a.y) - TS.r - S.r < (S.reach - S.r) * S.zone;
   const sh = close ? S.shaft : 1;
-  const dmg = S.dmg * a.swingMult * sh;
+  const dmg = S.dmg * a.swingMult * sh * (t.boss && S.heavy ? CLASSES.maul.vsBoss : 1);
   t.hp -= dmg; t.regenDelay = 3; t.lastHitBy = a.id; t.lastHitT = w.t;
   const hurt = 1 - clamp(t.hp / TS.maxHp, 0, 1); // the more hurt, the farther you fly
   a.rs.hits++; a.rs.dmg += dmg;
