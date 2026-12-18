@@ -230,7 +230,8 @@ export function render(ctx, w, W, H, dpr, opts) {
       }
       const a = Math.atan2(ty - p.y, tx - p.x);
       // on a ring around the player, clear of the HUD corners
-      const rr = Math.min(W, H) * 0.4, ex = W / 2 + Math.cos(a) * rr, ey = H / 2 + Math.sin(a) * rr;
+      // a little tighter below the player so it never lands on the cooldown chips
+      const rr = Math.min(W, H) * (Math.sin(a) > 0.5 ? 0.3 : 0.4), ex = W / 2 + Math.cos(a) * rr, ey = H / 2 + Math.sin(a) * rr;
       ctx.save(); ctx.translate(ex, ey); ctx.rotate(a);
       ctx.fillStyle = boss ? '#ff6a4a' : '#ffd45a'; ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.lineWidth = 3;
       ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(-10, -12); ctx.lineTo(-4, 0); ctx.lineTo(-10, 12); ctx.closePath(); ctx.stroke(); ctx.fill();

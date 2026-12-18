@@ -109,7 +109,7 @@ function tickHint(dt) {
   if (hintStage < 2 || hintT <= 7) h.style.opacity = 1;
   hintT += dt;
   if (hintStage === 0 && hintT > 7) { hintStage = 1; hintT = 0; h.innerHTML = isTouch ? '<span style="color:#ff6b6b">Red wedge</span>? <b>PARRY</b> or <b>ROLL</b>' : 'A <span style="color:#ff6b6b">red wedge</span> is a foe winding up. Parry it for a <b style="color:#ffd45a">riposte</b>, or roll through.'; }
-  else if (hintStage === 1 && hintT > 7) { hintStage = 2; hintT = 0; h.innerHTML = isTouch ? 'Orbs grow you · <span style="color:#ff9a5c">glowing edges</span> fall' : 'Grab orbs to grow. <span style="color:#ff9a5c">Glowing edges</span> are about to fall: knock foes off them!'; }
+  else if (hintStage === 1 && hintT > 7) { hintStage = 2; hintT = 0; h.innerHTML = world.war ? (isTouch ? 'Hit the <span style="color:#ff8a66">Warlord</span> for points · strike after its swing' : 'Hit the <span style="color:#ff8a66">Warlord</span> for points. Strike just after its big swing, or parry it for a <b style="color:#ffd45a">riposte</b>.') : isTouch ? 'Orbs grow you · <span style="color:#ff9a5c">glowing edges</span> fall' : 'Grab orbs to grow. <span style="color:#ff9a5c">Glowing edges</span> are about to fall: knock foes off them!'; }
   else if (hintStage === 2 && hintT > 7) { h.style.opacity = 0; if (hintT > 7.6) h.classList.add('hidden'); }
 }
 
@@ -461,16 +461,16 @@ function finishWar() {
   const p = world.player;
   const order = leaderboard(world, 999);
   const rank = order.indexOf(p) + 1;
-  world.warWin = rank === 1 && world.diff !== 'easy';
+  world.warWin = rank === 1 && p.wp >= 1 && world.diff !== 'easy';
   if (p.alive) endLife(null, 'koth'); else checkFeats();
   const k = save.war[world.diff] || { best: 0, wins: 0, played: 0, fells: 0 };
   const pts = Math.floor(p.wp);
   const rec = pts > k.best;
-  k.best = Math.max(k.best, pts); k.played++; if (rank === 1) k.wins++; k.fells = (k.fells || 0) + (world.myFells || 0);
+  k.best = Math.max(k.best, pts); k.played++; if (rank === 1 && pts > 0) k.wins++; k.fells = (k.fells || 0) + (world.myFells || 0);
   save.war[world.diff] = k; persist();
   respawnT = 0; $('banner').classList.add('hidden');
-  $('deadTitle').textContent = rank === 1 ? '⚔ Warbreaker!' : 'Match over';
-  $('deadBy').textContent = (rank === 1 ? `You won with ${pts} points.` : `You placed #${rank} of ${order.length}. ${order[0].name} won with ${Math.floor(order[0].wp)}.`) + ` ${world.war.felled} of ${world.war.wave} Warlords fell.`;
+  $('deadTitle').textContent = rank === 1 && pts > 0 ? '⚔ Warbreaker!' : 'Match over';
+  $('deadBy').textContent = (rank === 1 && pts > 0 ? `You won with ${pts} points.` : Math.floor(order[0].wp) <= 0 ? 'No one scored.' : `You placed #${rank} of ${order.length}. ${order[0].name} won with ${Math.floor(order[0].wp)}.`) + ` ${world.war.felled} of ${world.war.wave} Warlords fell.`;
   $('deadStats').innerHTML = [['Points', pts], ['Place', '#' + rank], ['Felling blows', world.myFells || 0], ['Warlord damage', Math.round(world.myWarDmg || 0)], ['Knockouts', p.mKos], ['Knocked out', p.mDeaths]].map(([a, b]) => `<div><b>${b}</b>${a}</div>`).join('');
   const notes = [rec && k.played > 1 ? `New best on ${DIFFS[world.diff].name}: ${pts}` : ''].filter(Boolean);
   $('deadFeats').innerHTML = notes.map((n) => `<div class="newrec">${n}</div>`).join('') + newFeats.map((a) => `<div class="newfeat">🏆 <b>${a.name}</b> — ${a.desc}</div>`).join('');
