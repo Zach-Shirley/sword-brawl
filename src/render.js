@@ -408,7 +408,7 @@ function drawFighter(ctx, w, f, opts) {
   if (f.grace > 0 && Math.floor(w.t * 10) % 2) ctx.globalAlpha = 0.45;
   // weapon behind/in front: draw weapon after body when swinging
   const wa = weaponAngle(f, S);
-  const drawW = () => drawWeapon(ctx, Wp, wa, r, S.reach * weaponExt(f, S), !!S.shaft);
+  const drawW = () => drawWeapon(ctx, Wp, wa, r, S.reach * weaponExt(f, S), !!S.shaft, !!S.heavy);
   if (f.state !== 'swing') drawW();
   // body
   ctx.fillStyle = O.body;
@@ -470,12 +470,24 @@ function drawHelm(ctx, O, face, r) {
   ctx.restore();
 }
 
-function drawWeapon(ctx, Wp, a, r, reach, spear) {
+function drawWeapon(ctx, Wp, a, r, reach, spear, heavy) {
   ctx.save();
   ctx.rotate(a);
   const L = reach, base = spear ? -r * 0.5 : r * 0.55;
   const th = Math.max(4, r * 0.22);
   ctx.lineCap = 'round';
+  if (heavy) {
+    // maul: a thick haft and a big two-faced head in the skin's colours, banded with its edge colour
+    const hw = th * 2.7, hl = th * 3.2;
+    if (Wp.glow) { ctx.fillStyle = Wp.glow; ctx.globalAlpha *= 0.35; ctx.fillRect(L - hl * 1.25, -hw * 1.25, hl * 1.5, hw * 2.5); ctx.globalAlpha /= 0.35; }
+    ctx.strokeStyle = Wp.hilt; ctx.lineWidth = th * 0.8;
+    ctx.beginPath(); ctx.moveTo(base, 0); ctx.lineTo(L - hl * 0.5, 0); ctx.stroke();
+    ctx.fillStyle = Wp.blade; ctx.fillRect(L - hl, -hw, hl, hw * 2);
+    ctx.fillStyle = Wp.edge; ctx.fillRect(L - th * 0.55, -hw, th * 0.55, hw * 2); ctx.fillRect(L - hl, -hw, th * 0.55, hw * 2);
+    ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(L - hl * 0.62, -hw, th * 0.45, hw * 2);
+    ctx.restore();
+    return;
+  }
   if (spear) {
     // long hilt-coloured shaft, a leaf-shaped head in the skin's blade colours
     const hl = Math.max(th * 3.4, (L - base) * 0.22), hw = th * 0.95;

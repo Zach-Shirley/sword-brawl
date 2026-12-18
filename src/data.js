@@ -65,6 +65,7 @@ export const ACHIEVEMENTS = [
   { id: 'teamwin', name: 'Banner Bearer', desc: 'Win a Team Brawl on Normal or Hard.', check: (r, c) => !!c.teamWin },
   { id: 'windborne', name: 'Windborne', desc: 'Ring-out 2 foes during gusts on Gale Peak in one life.', check: (r) => (r.galeKos || 0) >= 2 },
   { id: 'longreach', name: 'Long Reach', desc: '5 knockouts with the Spear in one life.', check: (r) => (r.spearKos || 0) >= 5 },
+  { id: 'groundbreaker', name: 'Groundbreaker', desc: 'Ring-out 3 foes with the Maul in one life.', check: (r) => (r.maulRingouts || 0) >= 3 },
   { id: 'thinice', name: 'Thin Ice', desc: 'Ring-out 3 foes on Frozen Lake in one life.', check: (r) => (r.iceKos || 0) >= 3 },
   { id: 'warbreaker', name: 'Warbreaker', desc: 'Land the felling blow on a Warlord.', check: (r) => (r.warFells || 0) >= 1 },
   { id: 'warwin', name: 'Giantsbane', desc: 'Win a Warlord match on Normal or Hard.', check: (r, c) => !!c.warWin },

@@ -45,6 +45,7 @@ export const START_MASS = 10;
 export const CLASSES = {
   blade: { name: 'Blade', desc: 'Wide sweeping swing. Hits everything in front of you.', reach: 1, arc: ARC, dmg: 1, windup: 1, recover: 1, kb: 1 },
   spear: { name: 'Spear', desc: 'Narrow thrust with long reach. Up close only the shaft lands (70%): keep foes at the tip.', reach: 1.35, arc: 0.95, dmg: 0.97, windup: 1.1, recover: 1.15, kb: 1, shaft: 0.7, zone: 0.3 },
+  maul: { name: 'Maul', desc: 'Slow, heavy smash with short reach. Hits hardest and sends foes flying: the ring-out weapon.', reach: 0.85, arc: 1.9, dmg: 1.3, windup: 1.45, recover: 1.3, kb: 1.45, heavy: 1 },
 };
 export const CLASS_IDS = Object.keys(CLASSES);
 // The Warlord (Warlord mode only): a slow giant with a wide, telegraphed sweep and a deep health pool.
@@ -54,6 +55,8 @@ export const WARLORD = { name: 'Warlord', reach: 1.15, arc: 3.3, dmg: 1, windup:
 export const WAR = { dur: 180, first: 8, gap: 10, mass: 900, step: 300, hp: 4, fell: 30, per: 10, r: 800, koCost: 0.15 };
 // Share of bots that carry a spear. Drawn from its own RNG so arenas and bot sizes stay the same per seed.
 export const SPEAR_SHARE = 0.3;
+// Share of bots that carry a maul, drawn from the top of the same roll so the spear picks per seed don't change.
+export const MAUL_SHARE = 0.15;
 
 export function statsFor(m, cls) {
   const s = Math.sqrt(m);
@@ -65,6 +68,7 @@ export function statsFor(m, cls) {
     reach: r + (44 + 1.1 * s) * C.reach,
     arc: C.arc,
     kb: C.kb,
+    heavy: C.heavy || 0, // maul: drawn with a big head
     shaft: C.shaft || 0, // spear: a hit inside the shaft zone lands with the shaft, for less damage and knockback
     zone: C.zone || 0, // shaft zone: gap between bodies under this share of the spear's length
     maxHp: (140 + 10 * s) * (C.hp || 1),
@@ -133,7 +137,7 @@ export function dailySpec(date = new Date()) {
   return { key, seed: h >>> 0, layout: pool[Math.floor(r() * pool.length)], twist: TWIST_IDS[Math.floor(r() * TWIST_IDS.length)], diff: 'normal' };
 }
 
-export function createWorld({ twist = 'none', layout = 'classic', diff = 'normal', seed = 1, playerName = 'You', weapon = 'sword', outfit = 'recruit', cosmetics = null, noPlayer = false, mode = 'brawl', cls = 'blade', spearShare = SPEAR_SHARE } = {}) {
+export function createWorld({ twist = 'none', layout = 'classic', diff = 'normal', seed = 1, playerName = 'You', weapon = 'sword', outfit = 'recruit', cosmetics = null, noPlayer = false, mode = 'brawl', cls = 'blade', spearShare = SPEAR_SHARE, maulShare = MAUL_SHARE } = {}) {
   const D = DIFFS[diff] || DIFFS.normal;
   const rand = mulberry(seed);
   const w = {
@@ -141,7 +145,7 @@ export function createWorld({ twist = 'none', layout = 'classic', diff = 'normal
     fighters: [], orbs: [], spikes: [], events: [],
     sectors: Array.from({ length: SECTORS }, () => ({ s: 0, t: 0 })),
     collapseT: 6 + rand() * 4,
-    player: null, cosmetics, spearShare, clsRand: mulberry((seed ^ 0x5bea7) >>> 0),
+    player: null, cosmetics, spearShare, maulShare, clsRand: mulberry((seed ^ 0x5bea7) >>> 0),
     layout: LAYOUTS[layout] ? layout : 'classic', pit: 0, pillars: [],
     twist: TWISTS[twist] ? twist : 'none', mod: { kb: 1, collapse: 1, spikes: 1, orbs: 1, botMass: 1, ...TWISTS[twist] },
   };
@@ -302,7 +306,7 @@ export function addFighter(w, o) {
       aggr: clamp(D.aggr * j(), 0.1, 1), spacing: clamp(D.spacing * j(), 0, 1),
     };
     f.brain = { mood: rand() < 0.5 ? 'farm' : 'hunt', moodT: 3 + rand() * 6, think: rand() * 0.1, target: 0, pend: null, handled: new Map(), strafe: rand() < 0.5 ? 1 : -1, wander: rand() * TAU, mx: 0, my: 0, swingWant: 0, hox: 0, hoy: 0 };
-    if (!o.cls) f.cls = w.clsRand && w.clsRand() < w.spearShare ? 'spear' : 'blade';
+    if (!o.cls) { const c = w.clsRand ? w.clsRand() : 0.5; f.cls = c < w.spearShare ? 'spear' : c >= 1 - (w.maulShare || 0) ? 'maul' : 'blade'; }
     if (w.cosmetics) { f.weapon = w.cosmetics.weapons[Math.floor(rand() * w.cosmetics.weapons.length)]; f.outfit = w.cosmetics.outfits[Math.floor(rand() * w.cosmetics.outfits.length)]; }
   }
   if (f.boss) {
@@ -595,6 +599,7 @@ function kill(w, t, cause, byF) {
       if (w.gale && w.gale.state === 'blow') by.rs.galeKos = (by.rs.galeKos || 0) + 1;
     }
     if (by.cls === 'spear') by.rs.spearKos = (by.rs.spearKos || 0) + 1;
+    if (by.cls === 'maul' && cause === 'fall') by.rs.maulRingouts = (by.rs.maulRingouts || 0) + 1;
     if (cause === 'spike') by.rs.spikeKos++;
     if (cause === 'slam') by.rs.slamKos = (by.rs.slamKos || 0) + 1;
     if (cause === 'riposte') by.rs.riposteKos++;

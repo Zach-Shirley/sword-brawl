@@ -296,7 +296,7 @@ $('playBtn').onclick = () => startGame(true);
 $('dailyBtn').onclick = () => startGame(true, true);
 $('recordsBtn').onclick = () => { showScreen('records'); renderRecords(); };
 function renderRecords() {
-  const rows = save.records.map((r, i) => `<tr><td>${i + 1}</td><td><b>${r.m}</b></td><td>${r.k}</td><td>${r.r}</td><td style="white-space:normal">${r.dl ? "★ " : ""}${r.c === 'spear' ? '🔱 ' : ''}${LAYOUTS[r.l] ? LAYOUTS[r.l].name : r.l}${r.tw && r.tw !== 'none' ? ' · ' + TWISTS[r.tw].name : ''}</td><td>${DIFFS[r.d] ? DIFFS[r.d].name : r.d}</td><td>${r.at.slice(5)}</td></tr>`).join('');
+  const rows = save.records.map((r, i) => `<tr><td>${i + 1}</td><td><b>${r.m}</b></td><td>${r.k}</td><td>${r.r}</td><td style="white-space:normal">${r.dl ? "★ " : ""}${r.c === 'spear' ? '🔱 ' : r.c === 'maul' ? '🔨 ' : ''}${LAYOUTS[r.l] ? LAYOUTS[r.l].name : r.l}${r.tw && r.tw !== 'none' ? ' · ' + TWISTS[r.tw].name : ''}</td><td>${DIFFS[r.d] ? DIFFS[r.d].name : r.d}</td><td>${r.at.slice(5)}</td></tr>`).join('');
   $('recTop').innerHTML = rows ? `<table><tr><th>#</th><th>Might</th><th>KO</th><th>Ring</th><th>Arena</th><th>Diff</th><th>Date</th></tr>${rows}</table>` : '<p class="muted">No lives recorded yet.</p>';
   const ab = [];
   for (const d of ['easy', 'normal', 'hard']) for (const l of LAYOUT_IDS) ab.push(`<div><b>${save.arenaBest[d + ':' + l] || '-'}</b>${LAYOUTS[l].name} · ${DIFFS[d].name}</div>`);

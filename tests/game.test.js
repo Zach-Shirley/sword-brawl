@@ -8,7 +8,7 @@ const lone = (diff = 'normal') => {
   // keep only player + one bot, park them in the middle
   w.fighters = w.fighters.slice(0, 2);
   const [p, b] = w.fighters;
-  p.x = 0; p.y = 0; b.x = 60; b.y = 0; p.grace = b.grace = 0; b.mass = p.mass = 10; b.hp = p.hp = statsFor(10).maxHp;
+  p.x = 0; p.y = 0; b.x = 60; b.y = 0; p.grace = b.grace = 0; b.mass = p.mass = 10; b.cls = p.cls = 'blade'; b.hp = p.hp = statsFor(10).maxHp;
   b.brain = null; b.input = { mx: 0, my: 0, aim: Math.PI, swing: false, parry: false, roll: false };
   w.spikes = []; w.orbs = []; w.D = { ...w.D, orbs: 0 };
   return { w, p, b };
@@ -232,7 +232,7 @@ test('Spear: longer reach, narrower arc; up close only the shaft lands', () => {
 });
 
 test('some bots carry spears, and the arena per seed is unchanged by it', () => {
-  const a = createWorld({ seed: 9, diff: 'hard' }), b = createWorld({ seed: 9, diff: 'hard', spearShare: 0 });
+  const a = createWorld({ seed: 9, diff: 'hard' }), b = createWorld({ seed: 9, diff: 'hard', spearShare: 0, maulShare: 0 });
   const n = a.fighters.filter((f) => f.cls === 'spear').length;
   assert.ok(n >= 5 && n <= 20, `${n} spears`);
   assert.ok(b.fighters.every((f) => f.cls === 'blade'));
@@ -340,4 +340,14 @@ test('Frozen Lake: you slide after letting go, knockback carries farther, and ea
   assert.notEqual(dailySpec(new Date(2026, 11, 19)).layout, 'ice');
   const seen = new Set(); for (let d = 20; d <= 31; d++) seen.add(dailySpec(new Date(2026, 11, d)).layout);
   assert.ok(seen.size >= 3);
+});
+
+test('Maul: shorter reach, slower, harder hit and knockback; some bots carry one; spear picks per seed unchanged', () => {
+  const B = statsFor(100, 'blade'), M = statsFor(100, 'maul');
+  assert.ok(M.reach < B.reach && M.windup > B.windup && M.dmg > B.dmg && M.kb > B.kb);
+  const a = createWorld({ seed: 9, diff: 'hard' }), b = createWorld({ seed: 9, diff: 'hard', maulShare: 0 });
+  const n = a.fighters.filter((f) => f.cls === 'maul').length;
+  assert.ok(n >= 2 && n <= 12, `${n} mauls`);
+  assert.deepEqual(a.fighters.map((f) => f.cls === 'spear'), b.fighters.map((f) => f.cls === 'spear'));
+  assert.equal(createWorld({ seed: 4, cls: 'maul' }).player.cls, 'maul');
 });
