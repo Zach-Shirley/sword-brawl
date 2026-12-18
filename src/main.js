@@ -76,7 +76,7 @@ function startGame(fresh, daily) {
   $('tag').classList.toggle('hidden', !world.dailyKey && !inMatch());
   $('tag').classList.toggle('hill', inMatch());
   if (world.gale && !save.seenGale) { save.seenGale = true; persist(); setTimeout(() => toast('🌬 Gusts push you the way the chevrons point. Lean into the wind.'), inMatch() || world.dailyKey ? 3600 : 300); }
-  if (world.ice && !save.seenIce) { save.seenIce = true; persist(); setTimeout(() => toast('❄ Slick ice: you slide, and hits fly farther. Brake early near the edge.'), inMatch() || world.dailyKey ? 3600 : 300); }
+  if (world.ice && !save.seenIce) { save.seenIce = true; persist(); setTimeout(() => toast('❄ Slick ice: you slide, and hits fly farther. Near the edge a ring shows where you will stop: red means over.'), inMatch() || world.dailyKey ? 3600 : 300); }
   if (world.moat && !save.seenMoat) { save.seenMoat = true; persist(); setTimeout(() => toast('🌉 Cross the chasm on the four lit bridges'), inMatch() || world.dailyKey ? 3600 : 300); }
   if (world.dailyKey) $('tag').textContent = `★ Daily · ${TWISTS[world.twist].name}`;
   newFeats = [];

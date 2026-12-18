@@ -52,7 +52,8 @@ input#nameIn { width: 100%; padding: 12px 14px; font: inherit; font-size: 16px; 
 .seg.arena { margin-bottom: 4px; }
 .seg.cls button { padding: 6px 4px; font-size: 13px; }
 .seg.cls button small { display: inline; margin-left: 6px; }
-.seg.arena button { font-size: 13px; padding: 7px 2px; min-width: 0; }
+.seg.arena { gap: 4px; }
+.seg.arena button { font-size: 13px; padding: 7px 2px; min-width: 0; flex: 1 1 auto; }
 @media (max-width: 400px) { .seg.arena { flex-wrap: wrap; } .seg.arena button { flex: 1 0 21%; } }
 .arenadesc { margin: 0 0 10px; min-height: 1.2em; }
 .seg button.on { background: rgba(179,38,46,0.45); border-color: #e5484d; }

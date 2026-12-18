@@ -4,7 +4,7 @@ A melee arena .io game for the browser. Wind up, swing, parry and dodge-roll aga
 
 **Twist:** the edge of the arena crumbles, and the more hurt a fighter is, the farther a hit sends them. Knock a wounded foe off a falling edge for a ring-out.
 
-**Arenas:** Classic (open ring), Hollow (a central pit to fall into), Pillars (solid pillars; a hard knock into one is a wall-slam), Moat (an island ringed by a chasm, crossed by four narrow bridges) Gale Peak (telegraphed gusts push everyone one way, small fighters hardest; hits carried downwind fly farther) and Frozen Lake (slick ice: you slide when you turn or stop, and knockback carries farther).
+**Arenas:** Classic (open ring), Hollow (a central pit to fall into), Pillars (solid pillars; a hard knock into one is a wall-slam), Moat (an island ringed by a chasm, crossed by four narrow bridges) Gale Peak (telegraphed gusts push everyone one way, small fighters hardest; hits carried downwind fly farther) and Frozen Lake (slick ice: you slide when you turn or stop, and knockback carries farther; near the edge a ring marks where your slide will stop, red if over).
 
 **Blade or Spear:** pick a fighting class on the menu. The blade sweeps a wide arc. The spear thrusts in a narrow line with 35% more weapon reach, a slightly slower wind-up, and 70% damage when a foe is right up against you (the shaft). About 30% of bots carry spears. Weapon skins in the Armory are looks only.
 

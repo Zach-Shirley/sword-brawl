@@ -1,4 +1,4 @@
-import { statsFor, fstats, ARENA_R, BAND, SECTORS, TAU, ARC, PARRY_ACTIVE, spikeState, ROLL_T } from './game.js';
+import { statsFor, fstats, ARENA_R, BAND, SECTORS, TAU, ARC, PARRY_ACTIVE, spikeState, ROLL_T, ICE, effR } from './game.js';
 import { WEAPONS, OUTFITS } from './data.js';
 
 export const fx = { parts: [], texts: [], shake: 0, flash: 0 };
@@ -63,7 +63,12 @@ export function render(ctx, w, W, H, dpr, opts) {
   const inView = (x, y, m) => x > vx0 - m && x < vx1 + m && y > vy0 - m && y < vy1 + m;
 
   // arena floor
-  ctx.fillStyle = w.ice ? '#26364a' : '#2a2530';
+  if (w.ice) {
+    // brighter, bluer ice than the stone floors, palest at the middle
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, ARENA_R);
+    g.addColorStop(0, '#4d7392'); g.addColorStop(0.7, '#3d5f7e'); g.addColorStop(1, '#2f4b66');
+    ctx.fillStyle = g;
+  } else ctx.fillStyle = '#2a2530';
   ctx.beginPath(); ctx.arc(0, 0, ARENA_R, 0, TAU); ctx.fill();
   if (w.ice) {
     // Frozen Lake: pale sheen bands and hairline cracks frozen into the surface
@@ -138,11 +143,12 @@ export function render(ctx, w, W, H, dpr, opts) {
     }
   }
   // rim
-  ctx.strokeStyle = '#5b5068'; ctx.lineWidth = 10;
+  ctx.strokeStyle = w.ice ? '#a9d4ea' : '#5b5068'; ctx.lineWidth = 10;
   for (let i = 0; i < SECTORS; i++) {
     if (w.sectors[i].s === 2) continue;
     ctx.beginPath(); ctx.arc(0, 0, ARENA_R, i * sw, (i + 1) * sw); ctx.stroke();
   }
+  if (w.ice && p && p.alive && p.state !== 'fall') drawSlideStop(ctx, w, p);
 
   // spikes
   for (const s of w.spikes) {
@@ -320,6 +326,20 @@ function weaponExt(f, S) {
 }
 
 // fixed hairline cracks for Frozen Lake (same every match)
+// Frozen Lake: near the rim, mark where your slide will stop; red with a cross when that is over the edge
+function drawSlideStop(ctx, w, p) {
+  const sp = Math.hypot(p.vx || 0, p.vy || 0) + Math.hypot(p.kx, p.ky);
+  if (sp < 60) return;
+  const x = p.x + (p.vx || 0) / ICE.grip + p.kx / ICE.kbFric, y = p.y + (p.vy || 0) / ICE.grip + p.ky / ICE.kbFric;
+  const d = Math.hypot(x, y), lip = effR(w, Math.atan2(y, x));
+  if (d < lip - 420) return;
+  const over = d > lip, a = over ? 0.85 : 0.35 + 0.4 * (1 - (lip - d) / 420);
+  ctx.strokeStyle = over ? `rgba(255,90,70,${a})` : `rgba(220,245,255,${a})`;
+  ctx.lineWidth = 5; ctx.setLineDash([14, 10]);
+  ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(x, y); ctx.stroke(); ctx.setLineDash([]);
+  ctx.beginPath(); ctx.arc(x, y, 18, 0, TAU); ctx.stroke();
+  if (over) { ctx.beginPath(); ctx.moveTo(x - 12, y - 12); ctx.lineTo(x + 12, y + 12); ctx.moveTo(x + 12, y - 12); ctx.lineTo(x - 12, y + 12); ctx.stroke(); }
+}
 const iceCracks = (() => {
   let a = 1234567;
   const r = () => { a = (a * 16807) % 2147483647; return a / 2147483647; };
