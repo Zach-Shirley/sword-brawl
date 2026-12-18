@@ -44,7 +44,7 @@ export const START_MASS = 10;
 // Blade: wide sweep. Spear: a narrow thrust with much longer reach, a touch slower and lighter.
 export const CLASSES = {
   blade: { name: 'Blade', desc: 'Wide sweeping swing. Hits everything in front of you.', reach: 1, arc: ARC, dmg: 1, windup: 1, recover: 1, kb: 1 },
-  spear: { name: 'Spear', desc: 'Narrow thrust with long reach. Up close only the shaft lands (70%): keep foes at the tip.', reach: 1.35, arc: 0.95, dmg: 0.97, windup: 1.1, recover: 1.15, kb: 1, shaft: 0.7, zone: 0.3 },
+  spear: { name: 'Spear', desc: 'Narrow thrust with long reach. Up close only the shaft lands (70%): keep foes at the tip.', reach: 1.35, arc: 0.95, dmg: 0.97, windup: 1.1, recover: 1.15, kb: 1, shaft: 0.7, zone: 0.3 }, // in Warlord mode the shaft lands at WAR.shaft instead: in the crush around a giant close jabs count for more
   maul: { name: 'Maul', desc: 'Slow, heavy smash with short reach. Hits hardest and sends foes flying: the ring-out weapon.', reach: 0.85, arc: 1.9, dmg: 1.3, windup: 1.45, recover: 1.3, kb: 1.45, heavy: 1, vsBoss: 1.25 }, // vsBoss: a Warlord barely moves, so maul blows crack its armour instead
 };
 export const CLASS_IDS = Object.keys(CLASSES);
@@ -52,7 +52,7 @@ export const CLASS_IDS = Object.keys(CLASSES);
 export const WARLORD = { name: 'Warlord', reach: 1.15, arc: 3.3, dmg: 1, windup: 1.7, recover: 1.5, kb: 1.25, hp: 4, speed: 0.8, kbTaken: 0.5 };
 // Warlord mode: a 3-minute match. Warlords rise one at a time, each wave bigger.
 // Score 1 point per 10 damage dealt to a Warlord and a bonus for the felling blow.
-export const WAR = { dur: 180, first: 8, gap: 10, mass: 900, step: 300, hp: 4, fell: 30, per: 10, r: 800, koCost: 0.15 };
+export const WAR = { dur: 180, first: 8, gap: 10, mass: 900, step: 300, hp: 4, fell: 30, per: 10, r: 800, koCost: 0.15, shaft: 0.85 };
 // Share of bots that carry a spear. Drawn from its own RNG so arenas and bot sizes stay the same per seed.
 export const SPEAR_SHARE = 0.3;
 // Share of bots that carry a maul, drawn from the top of the same roll so the spear picks per seed don't change.
@@ -69,6 +69,7 @@ export function statsFor(m, cls) {
     arc: C.arc,
     kb: C.kb,
     heavy: C.heavy || 0, // maul: drawn with a big head
+    vsBoss: C.vsBoss || 1, // damage multiplier against a Warlord
     shaft: C.shaft || 0, // spear: a hit inside the shaft zone lands with the shaft, for less damage and knockback
     zone: C.zone || 0, // shaft zone: gap between bodies under this share of the spear's length
     maxHp: (140 + 10 * s) * (C.hp || 1),
@@ -540,8 +541,8 @@ export function resolveHit(w, a, t, S) {
   const TS = fstats(t);
   const rip = a.swingMult > 1;
   const close = S.shaft && Math.hypot(t.x - a.x, t.y - a.y) - TS.r - S.r < (S.reach - S.r) * S.zone;
-  const sh = close ? S.shaft : 1;
-  const dmg = S.dmg * a.swingMult * sh * (t.boss && S.heavy ? CLASSES.maul.vsBoss : 1);
+  const sh = close ? (w.war ? WAR.shaft : S.shaft) : 1;
+  const dmg = S.dmg * a.swingMult * sh * (t.boss ? S.vsBoss : 1);
   t.hp -= dmg; t.regenDelay = 3; t.lastHitBy = a.id; t.lastHitT = w.t;
   const hurt = 1 - clamp(t.hp / TS.maxHp, 0, 1); // the more hurt, the farther you fly
   a.rs.hits++; a.rs.dmg += dmg;

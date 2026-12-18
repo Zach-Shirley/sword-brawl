@@ -352,13 +352,26 @@ test('Maul: shorter reach, slower, harder hit and knockback; some bots carry one
   assert.equal(createWorld({ seed: 4, cls: 'maul' }).player.cls, 'maul');
 });
 
-test('Maul blows deal extra damage to a Warlord only', () => {
+for (const cls of ['maul']) test(`${cls} blows deal extra damage to a Warlord only`, () => {
   const w = createWorld({ mode: 'war', seed: 5 });
-  const p = w.player; p.cls = 'maul';
+  const p = w.player; p.cls = cls;
   const boss = addFighter(w, { name: 'W', cls: 'warlord', mass: 900 });
   const bot = w.fighters.find((f) => !f.isPlayer && !f.boss);
   p.swingMult = 1; const hit = (t) => { const h0 = t.hp; resolveHit(w, p, t, fstats(p)); return h0 - t.hp; };
   for (const t of [boss, bot]) { t.state = 'idle'; t.grace = 0; t.x = p.x + 50; t.y = p.y; }
   const dB = hit(boss), dF = hit(bot);
-  assert.ok(Math.abs(dB / dF - CLASSES.maul.vsBoss) < 1e-6, `${dB} vs ${dF}`);
+  assert.ok(CLASSES[cls].vsBoss > 1 && Math.abs(dB / dF - CLASSES[cls].vsBoss) < 1e-6, `${dB} vs ${dF}`);
+});
+
+test('in Warlord mode the spear shaft lands harder (WAR.shaft) than elsewhere', () => {
+  const close = (mode) => {
+    const w = createWorld({ mode, seed: 5 });
+    const p = w.player; p.cls = 'spear'; p.swingMult = 1;
+    const t = w.fighters.find((f) => !f.isPlayer && !f.boss);
+    t.state = 'idle'; t.grace = 0; t.mass = p.mass; t.hp = fstats(t).maxHp;
+    t.x = p.x + fstats(p).r * 2 + 2; t.y = p.y;
+    const h0 = t.hp; resolveHit(w, p, t, fstats(p)); return h0 - t.hp;
+  };
+  const war = close('war'), brawl = close('brawl');
+  assert.ok(Math.abs(brawl / war - CLASSES.spear.shaft / WAR.shaft) < 1e-6, `${brawl} vs ${war}`);
 });
