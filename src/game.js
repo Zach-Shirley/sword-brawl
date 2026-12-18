@@ -40,21 +40,37 @@ export const ROLL_CD = 0.95;
 export const ROLL_SPEED = 640;
 export const START_MASS = 10;
 
-export function statsFor(m) {
+// Weapon classes change how you fight; weapon skins (data.js) only change the look.
+// Blade: wide sweep. Spear: a narrow thrust with much longer reach, a touch slower and lighter.
+export const CLASSES = {
+  blade: { name: 'Blade', desc: 'Wide sweeping swing. Hits everything in front of you.', reach: 1, arc: ARC, dmg: 1, windup: 1, recover: 1, kb: 1 },
+  spear: { name: 'Spear', desc: 'Narrow thrust with long reach. Up close only the shaft lands (60%): keep foes at the tip.', reach: 1.35, arc: 0.95, dmg: 0.92, windup: 1.1, recover: 1.15, kb: 1, shaft: 0.6, zone: 0.3 },
+};
+export const CLASS_IDS = Object.keys(CLASSES);
+// Share of bots that carry a spear. Drawn from its own RNG so arenas and bot sizes stay the same per seed.
+export const SPEAR_SHARE = 0.3;
+
+export function statsFor(m, cls) {
   const s = Math.sqrt(m);
   const k = Math.min(1, m / 2000);
   const r = Math.min(90, 14 + 2.1 * s);
+  const C = CLASSES[cls] || CLASSES.blade;
   return {
     r,
-    reach: r + 44 + 1.1 * s,
+    reach: r + (44 + 1.1 * s) * C.reach,
+    arc: C.arc,
+    kb: C.kb,
+    shaft: C.shaft || 0, // spear: a hit inside the shaft zone lands with the shaft, for less damage and knockback
+    zone: C.zone || 0, // shaft zone: gap between bodies under this share of the spear's length
     maxHp: 140 + 10 * s,
-    dmg: 18 + 0.9 * s,
+    dmg: (18 + 0.9 * s) * C.dmg,
     speed: 235 * Math.pow(1 + m / 1200, -0.3),
-    windup: 0.17 + 0.13 * k,
+    windup: (0.17 + 0.13 * k) * C.windup,
     swing: 0.13 + 0.07 * k,
-    recover: 0.2 + 0.14 * k,
+    recover: (0.2 + 0.14 * k) * C.recover,
   };
 }
+export const fstats = (f) => statsFor(f.mass, f.cls);
 
 const NAMES = ['Brakka', 'Velm', 'Oskar', 'Tide', 'Rook', 'Mirelle', 'Gast', 'Juno', 'Pell', 'Harrow', 'Kestrel', 'Duna', 'Fenn', 'Ivo', 'Sable', 'Thorne', 'Wren', 'Corvin', 'Lute', 'Maro', 'Nix', 'Quill', 'Ruma', 'Stav', 'Tamsin', 'Ulla', 'Varek', 'Yorra', 'Zeb', 'Bram', 'Cinder', 'Dorn', 'Elko', 'Frey', 'Grit', 'Hale', 'Isk', 'Jorund', 'Kip', 'Lark', 'Moss', 'Nell', 'Orrin', 'Pike', 'Rhun', 'Siv', 'Tor', 'Vale', 'Wick', 'Ysolde', 'Axle', 'Bolt', 'Crag', 'Dusk', 'Ember', 'Flint'];
 
@@ -64,9 +80,15 @@ export const LAYOUTS = {
   hollow: { name: 'Hollow', desc: 'A pit in the middle: two edges to fall from.', pit: 420, pillars: 0, spikes: 0.7 },
   pillars: { name: 'Pillars', desc: 'Stone pillars: knock foes into them for a wall-slam.', pit: 0, pillars: 10, spikes: 0.5 },
   moat: { name: 'Moat', desc: 'An island ringed by a chasm. Four narrow bridges cross it.', pit: 0, pillars: 0, spikes: 0.6, moat: { r0: 640, r1: 900, bw: 95 } },
+  gale: { name: 'Gale Peak', desc: 'Gusts sweep the peak. Arrows warn which way; small fighters are pushed hardest.', pit: 0, pillars: 0, spikes: 0.6, gale: true },
 };
+// Gale Peak: calm, a warning, then a gust that pushes everyone one way. Hits carried downwind fly farther.
+export const GALE = { calm: [8, 12], warn: 2.5, blow: 3.5, push: 200, half: 300, kb: 0.8 };
+export const galePush = (m) => GALE.push / (1 + m / GALE.half);
 // The daily pool was fixed before Moat existed, so earlier days keep their arena.
 const DAILY_OLD = ['classic', 'hollow', 'pillars'];
+// Gale Peak joined on 2026-12-18, so that day keeps the four-arena pool it started with.
+const DAILY_18 = ['classic', 'hollow', 'pillars', 'moat'];
 
 // King of the Hill: a 3-minute match. Stand in the hill to score; alone you score triple.
 export const HILL = { dur: 180, r: 240, move: 36, warn: 6, alone: 3, shared: 1 };
@@ -93,11 +115,11 @@ export function dailySpec(date = new Date()) {
   let h = 2166136261;
   for (const c of key) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); }
   const r = mulberry(h >>> 0);
-  const pool = key >= '2026-12-18' ? LAYOUT_IDS : DAILY_OLD;
+  const pool = key >= '2026-12-19' ? LAYOUT_IDS : key >= '2026-12-18' ? DAILY_18 : DAILY_OLD;
   return { key, seed: h >>> 0, layout: pool[Math.floor(r() * pool.length)], twist: TWIST_IDS[Math.floor(r() * TWIST_IDS.length)], diff: 'normal' };
 }
 
-export function createWorld({ twist = 'none', layout = 'classic', diff = 'normal', seed = 1, playerName = 'You', weapon = 'sword', outfit = 'recruit', cosmetics = null, noPlayer = false, mode = 'brawl' } = {}) {
+export function createWorld({ twist = 'none', layout = 'classic', diff = 'normal', seed = 1, playerName = 'You', weapon = 'sword', outfit = 'recruit', cosmetics = null, noPlayer = false, mode = 'brawl', cls = 'blade', spearShare = SPEAR_SHARE } = {}) {
   const D = DIFFS[diff] || DIFFS.normal;
   const rand = mulberry(seed);
   const w = {
@@ -105,12 +127,13 @@ export function createWorld({ twist = 'none', layout = 'classic', diff = 'normal
     fighters: [], orbs: [], spikes: [], events: [],
     sectors: Array.from({ length: SECTORS }, () => ({ s: 0, t: 0 })),
     collapseT: 6 + rand() * 4,
-    player: null, cosmetics,
+    player: null, cosmetics, spearShare, clsRand: mulberry((seed ^ 0x5bea7) >>> 0),
     layout: LAYOUTS[layout] ? layout : 'classic', pit: 0, pillars: [],
     twist: TWISTS[twist] ? twist : 'none', mod: { kb: 1, collapse: 1, spikes: 1, orbs: 1, botMass: 1, ...TWISTS[twist] },
   };
   const L = LAYOUTS[w.layout];
   w.pit = L.pit;
+  if (L.gale) w.gale = { state: 'calm', t: GALE.calm[0], dir: rand() * TAU };
   if (L.moat) { const o = rand() * TAU / 4; w.moat = { ...L.moat, bridges: [0, 1, 2, 3].map((i) => o + i * TAU / 4) }; }
   for (let i = 0; i < L.pillars; i++) {
     for (let tries = 0; tries < 60; tries++) {
@@ -134,7 +157,7 @@ export function createWorld({ twist = 'none', layout = 'classic', diff = 'normal
   if (mode === 'team') w.team = { score: [0, 0], over: false, winner: -1, target: TEAM.target[diff] || 40, coord: [true, true] };
   if (mode === 'koth') { w.koth = { hill: null, next: null, moveT: HILL.move, over: false, king: 0, count: 0 }; w.koth.hill = pickHill(w, null, true); }
   for (let i = 0; i < Math.round(D.orbs * w.mod.orbs); i++) spawnOrb(w);
-  if (!noPlayer) w.player = addFighter(w, { name: playerName, isPlayer: true, weapon, outfit, team: w.team ? 0 : -1 });
+  if (!noPlayer) w.player = addFighter(w, { name: playerName, isPlayer: true, weapon, outfit, cls, team: w.team ? 0 : -1 });
   // teams: equal sides, the player counts for Blue
   const nb = w.team && !noPlayer ? D.bots - 1 : D.bots;
   for (let i = 0; i < nb; i++) {
@@ -233,7 +256,7 @@ export function addFighter(w, o) {
     state: 'idle', st: 0, stunT: 0, swingDir: 1, swingId: 0, sweep: 0, hitSet: new Set(), swingMult: 1,
     parryCd: 0, rollCd: 0, riposte: 0, freeze: 0, grace: 2.0, regenDelay: 0, spikeCd: 0,
     lastHitBy: 0, lastHitT: -99, rollDx: 0, rollDy: 0, fallT: 0,
-    weapon: o.weapon, outfit: o.outfit, team: o.team ?? -1, hill: 0, hillT: 0, kingT: 0, mKos: 0, mDeaths: 0,
+    weapon: o.weapon, outfit: o.outfit, cls: CLASSES[o.cls] ? o.cls : 'blade', team: o.team ?? -1, hill: 0, hillT: 0, kingT: 0, mKos: 0, mDeaths: 0,
     input: { mx: 0, my: 0, aim: 0, swing: false, parry: false, roll: false },
     buf: { swing: 0, parry: 0, roll: 0 },
     rs: newRoundStats(), brain: null, skill: null,
@@ -247,6 +270,7 @@ export function addFighter(w, o) {
       aggr: clamp(D.aggr * j(), 0.1, 1), spacing: clamp(D.spacing * j(), 0, 1),
     };
     f.brain = { mood: rand() < 0.5 ? 'farm' : 'hunt', moodT: 3 + rand() * 6, think: rand() * 0.1, target: 0, pend: null, handled: new Map(), strafe: rand() < 0.5 ? 1 : -1, wander: rand() * TAU, mx: 0, my: 0, swingWant: 0, hox: 0, hoy: 0 };
+    if (!o.cls) f.cls = w.clsRand && w.clsRand() < w.spearShare ? 'spear' : 'blade';
     if (w.cosmetics) { f.weapon = w.cosmetics.weapons[Math.floor(rand() * w.cosmetics.weapons.length)]; f.outfit = w.cosmetics.outfits[Math.floor(rand() * w.cosmetics.outfits.length)]; }
   }
   placeFighter(w, f, o.mass || START_MASS);
@@ -261,7 +285,7 @@ function newRoundStats() {
 function placeFighter(w, f, mass) {
   const p = safeSpot(w, !f.isPlayer);
   f.x = p.x; f.y = p.y; f.mass = mass;
-  const S = statsFor(mass);
+  const S = statsFor(mass, f.cls);
   f.hp = S.maxHp; f.alive = true; f.state = 'idle'; f.st = 0; f.kx = f.ky = 0; f.grace = 2.0; f.fallT = 0;
   f.face = Math.atan2(-p.y, -p.x); f.aim = f.face; f.riposte = 0; f.freeze = 0; f.lastHitBy = 0; f.lastHitT = -99;
   f.deadT = 0; f.parryCd = 0; f.rollCd = 0; f.stunT = 0;
@@ -275,10 +299,10 @@ export function respawnPlayer(w) {
   f.kills = 0;
 }
 
-const canAct = (f) => f.state === 'idle' || (f.state === 'recover' && f.st > 0.5 * statsFor(f.mass).recover);
+const canAct = (f) => f.state === 'idle' || (f.state === 'recover' && f.st > 0.5 * statsFor(f.mass, f.cls).recover);
 
 function startSwing(w, f) {
-  const S = statsFor(f.mass);
+  const S = statsFor(f.mass, f.cls);
   f.state = 'windup'; f.st = 0; f.swingId++; f.hitSet.clear();
   f.swingDir = -f.swingDir;
   f.swingMult = f.riposte > 0 ? 2.2 : 1;
@@ -288,7 +312,7 @@ function startSwing(w, f) {
 }
 
 function step(w, f, dt) {
-  const S = statsFor(f.mass);
+  const S = statsFor(f.mass, f.cls);
   if (!f.alive) return;
   f.rs.time += f.isPlayer ? dt : 0;
   if (f.freeze > 0) { f.freeze -= dt; return; }
@@ -373,6 +397,7 @@ function step(w, f, dt) {
   let vx = mx * S.speed * moveMul, vy = my * S.speed * moveMul;
   if (f.state === 'roll') { const e = 1 - (f.st / ROLL_T) * 0.5; vx = f.rollDx * ROLL_SPEED * e; vy = f.rollDy * ROLL_SPEED * e; }
   f.vx = vx; f.vy = vy;
+  if (w.gale && w.gale.state === 'blow') { const g = galePush(f.mass); vx += Math.cos(w.gale.dir) * g; vy += Math.sin(w.gale.dir) * g; }
   f.x += (vx + f.kx) * dt; f.y += (vy + f.ky) * dt;
   const fr = Math.exp(-4.5 * dt); f.kx *= fr; f.ky *= fr;
 
@@ -421,16 +446,16 @@ function step(w, f, dt) {
 }
 
 function sweepHits(w, f, S, p0, p1) {
-  const start = f.face - f.swingDir * ARC / 2;
+  const A = S.arc, start = f.face - f.swingDir * A / 2;
   for (const t of w.fighters) {
     if (t === f || !t.alive || t.state === 'fall' || f.hitSet.has(t.id) || ally(f, t)) continue;
     const dx = t.x - f.x, dy = t.y - f.y, dist = Math.hypot(dx, dy);
-    const tr = statsFor(t.mass).r;
+    const tr = statsFor(t.mass, t.cls).r;
     if (dist - tr > S.reach) continue;
     const th = Math.atan2(dy, dx);
     const wdt = Math.asin(Math.min(1, tr / Math.max(dist, 1)));
     const rel = angDiff(start, th) * f.swingDir;
-    if (rel >= ARC * p0 - wdt && rel <= ARC * p1 + wdt) {
+    if (rel >= A * p0 - wdt && rel <= A * p1 + wdt) {
       f.hitSet.add(t.id);
       resolveHit(w, f, t, S);
       if (f.state !== 'swing') return; // got parried
@@ -456,22 +481,25 @@ function resolveHit(w, a, t, S) {
     w.events.push({ type: 'parry', f: t, by: a, x: (a.x + t.x) / 2, y: (a.y + t.y) / 2 });
     return;
   }
-  const TS = statsFor(t.mass);
+  const TS = statsFor(t.mass, t.cls);
   const rip = a.swingMult > 1;
-  const dmg = S.dmg * a.swingMult;
+  const close = S.shaft && Math.hypot(t.x - a.x, t.y - a.y) - TS.r - S.r < (S.reach - S.r) * S.zone;
+  const sh = close ? S.shaft : 1;
+  const dmg = S.dmg * a.swingMult * sh;
   t.hp -= dmg; t.regenDelay = 3; t.lastHitBy = a.id; t.lastHitT = w.t;
   const hurt = 1 - clamp(t.hp / TS.maxHp, 0, 1); // the more hurt, the farther you fly
   a.rs.hits++; a.rs.dmg += dmg;
   const ratio = Math.sqrt((a.mass + 80) / (t.mass + 80));
-  const k = w.mod.kb * 480 * clamp(ratio, 0.5, 2.2) * (rip ? 1.5 : 1) * (1 + 2.6 * hurt * hurt);
+  const k = w.mod.kb * S.kb * sh * 480 * clamp(ratio, 0.5, 2.2) * (rip ? 1.5 : 1) * (1 + 2.6 * hurt * hurt);
   const ang = Math.atan2(t.y - a.y, t.x - a.x);
-  t.kx += Math.cos(ang) * k; t.ky += Math.sin(ang) * k;
+  const gk = w.gale && w.gale.state === 'blow' ? 1 + GALE.kb * Math.max(0, Math.cos(ang - w.gale.dir)) : 1;
+  t.kx += Math.cos(ang) * k * gk; t.ky += Math.sin(ang) * k * gk;
   let stun = (rip ? 0.32 : 0.17) * clamp(ratio * ratio, 0.3, 1.3);
   const armored = stun < 0.08 && (t.state === 'windup' || t.state === 'swing');
   if (!armored && t.state !== 'roll') { t.state = 'stun'; t.st = 0; t.stunT = stun; }
   const ko = t.hp <= 0;
   a.freeze = t.freeze = (rip ? 0.09 : 0.05) + (ko ? 0.05 : 0);
-  w.events.push({ type: 'hit', f: t, by: a, x: t.x - Math.cos(ang) * TS.r * 0.6, y: t.y - Math.sin(ang) * TS.r * 0.6, amt: dmg, rip, ko, armored });
+  w.events.push({ type: 'hit', f: t, by: a, x: t.x - Math.cos(ang) * TS.r * 0.6, y: t.y - Math.sin(ang) * TS.r * 0.6, amt: dmg, rip, ko, armored, shaft: close });
   if (ko) kill(w, t, rip ? 'riposte' : 'blade', a);
 }
 
@@ -481,7 +509,7 @@ function kill(w, t, cause, byF) {
   if (!by && t.lastHitBy && w.t - t.lastHitT < 4) by = w.fighters.find((f) => f.id === t.lastHitBy && f.alive) || null;
   if (by && ally(by, t)) by = null;
   t.alive = false; t.deadT = 0; t.state = 'dead'; t.mDeaths++;
-  const S = statsFor(t.mass);
+  const S = statsFor(t.mass, t.cls);
   if (cause !== 'fall') {
     // drop half the mass as orbs
     let left = Math.floor(t.mass * 0.5);
@@ -498,14 +526,16 @@ function kill(w, t, cause, byF) {
     if (t.mass >= 3 * by.mass && t.mass >= 150) by.rs.giantKo = true;
     const gain = Math.floor(10 + t.mass * (cause === 'fall' ? 0.35 : 0.2));
     by.mass += gain;
-    by.hp = Math.min(statsFor(by.mass).maxHp, by.hp + statsFor(by.mass).maxHp * 0.25);
+    by.hp = Math.min(statsFor(by.mass, by.cls).maxHp, by.hp + statsFor(by.mass, by.cls).maxHp * 0.25);
     by.rs.kos++; by.rs.koTimes.push(w.t); by.mKos++;
     if (cause === 'fall') {
       by.rs.ringouts++;
       if (w.pit && Math.hypot(t.x, t.y) < w.pit + 40) by.rs.pitKos = (by.rs.pitKos || 0) + 1;
       const td = Math.hypot(t.x, t.y);
       if (w.moat && td > w.moat.r0 - 40 && td < w.moat.r1 + 40) by.rs.moatKos = (by.rs.moatKos || 0) + 1;
+      if (w.gale && w.gale.state === 'blow') by.rs.galeKos = (by.rs.galeKos || 0) + 1;
     }
+    if (by.cls === 'spear') by.rs.spearKos = (by.rs.spearKos || 0) + 1;
     if (cause === 'spike') by.rs.spikeKos++;
     if (cause === 'slam') by.rs.slamKos = (by.rs.slamKos || 0) + 1;
     if (cause === 'riposte') by.rs.riposteKos++;
@@ -525,7 +555,7 @@ function botThink(w, f, dt) {
   const b = f.brain, sk = f.skill, inp = f.input, rand = w.rand;
   inp.swing = inp.parry = inp.roll = false;
   if (!f.alive) return;
-  const S = statsFor(f.mass);
+  const S = statsFor(f.mass, f.cls);
 
   // pending reaction (defence)
   if (b.pend) {
@@ -547,7 +577,7 @@ function botThink(w, f, dt) {
   let threatened = null;
   for (const e of w.fighters) {
     if (e === f || !e.alive || e.state !== 'windup' || ally(e, f)) continue;
-    const ES = statsFor(e.mass);
+    const ES = statsFor(e.mass, e.cls);
     const dx = f.x - e.x, dy = f.y - e.y, dist = Math.hypot(dx, dy);
     if (dist - S.r > ES.reach + 30) continue;
     if (Math.abs(angDiff(e.face, Math.atan2(dy, dx))) > 1.5) continue;
@@ -593,14 +623,14 @@ function botThink(w, f, dt) {
     if (dist > range && !(e.lastHitBy === f.id && w.t - e.lastHitT < 2) && !(f.lastHitBy === e.id && w.t - f.lastHitT < 3 && dist < 450)) continue;
     const ratio = e.mass / f.mass;
     let sc = -dist;
-    sc += (1 - e.hp / statsFor(e.mass).maxHp) * 200;
+    sc += (1 - e.hp / statsFor(e.mass, e.cls).maxHp) * 200;
     if (ratio > 2.5) sc -= 400 * (1 - sk.aggr);
     if (ratio < 0.15 && dist > S.reach + 60) sc -= 500; // giants don't chase specks across the map
     if (e.grace > 0 || e.rs.time < 0) sc -= 300;
     if (e.id === b.target) sc += 120;
     if (coord && w.team.focus !== false) {
       // focus: pile onto foes a teammate is already hurting, the more wounded the better
-      const hurt = 1 - e.hp / statsFor(e.mass).maxHp;
+      const hurt = 1 - e.hp / statsFor(e.mass, e.cls).maxHp;
       const mateHit = e.lastHitBy && w.t - e.lastHitT < 1.5 && w.fighters.some((m) => m.id === e.lastHitBy && ally(m, f));
       if (dist < S.reach + 260) sc += (mateHit ? 140 : 0) + hurt * 160 * sk.aggr; // only foes already close: no chasing
     }
@@ -635,15 +665,20 @@ function botThink(w, f, dt) {
     b.mx = gx; b.my = gy; applyAvoid(w, f, S); return;
   }
   if (tgt) {
-    const TS = statsFor(tgt.mass);
+    const TS = statsFor(tgt.mass, tgt.cls);
     const dx = tgt.x - f.x, dy = tgt.y - f.y, dist = Math.hypot(dx, dy) || 1;
     const ang = Math.atan2(dy, dx);
     inp.aim = ang + (rand() - 0.5) * sk.aimErr * 2;
     if (f.state === 'parry' || b.pend?.act === 'parry') inp.aim = ang;
     const outranged = TS.reach > S.reach + 8;
     const punishable = tgt.state === 'recover' || tgt.state === 'stun' || (tgt.state === 'swing' && tgt.sweep > 0.6);
-    let want = S.reach * 0.8 + TS.r * 0.5;
-    if (outranged && !punishable && rand() < sk.spacing) want = TS.reach + S.r + 35; // wait outside their reach
+    const spear = S.shaft > 0, shaftZone = (S.reach - S.r) * S.zone + TS.r + S.r, inShaft = spear && dist < shaftZone;
+    let want = spear ? S.reach * 0.85 + TS.r * 0.3 : S.reach * 0.8 + TS.r * 0.5;
+    if (outranged && !punishable && rand() < sk.spacing) {
+      // vs a spear already inside its shaft: stay close; otherwise wait outside their reach
+      const hug = TS.shaft && dist < (TS.reach - TS.r) * TS.zone + S.r + TS.r;
+      want = hug ? S.r + TS.r + 12 : TS.reach + S.r + 35;
+    }
     if (punishable && rand() < sk.punish) want = S.reach * 0.6;
     // edge pressure: skilled bots get on the inward side of a foe near the edge
     const td = Math.hypot(tgt.x, tgt.y) || 1;
@@ -688,7 +723,8 @@ function botThink(w, f, dt) {
     if (rand() < 0.02) b.strafe *= -1;
     const inRange = dist - TS.r < S.reach * 0.95;
     if (inRange && canAct(f) && !threatened) {
-      const p = punishable ? 0.3 + sk.punish * 0.6 : 0.06 + sk.aggr * 0.16;
+      let p = punishable ? 0.3 + sk.punish * 0.6 : 0.06 + sk.aggr * 0.16;
+      if (inShaft && !punishable && rand() < sk.spacing) p *= 0.3; // a skilled spear backs off to the tip instead of poking with the shaft
       if (rand() < p) inp.swing = true;
     }
     // riposte: swing straight away
@@ -749,6 +785,7 @@ function via(w, f, tx, ty) {
   return [c * nearR, s * nearR];
 }
 
+const rand01 = (w) => w.rand();
 function applyAvoid(w, f, S) {
   const b = f.brain, sk = f.skill, inp = f.input;
   let gx = b.mx, gy = b.my;
@@ -765,6 +802,16 @@ function applyAvoid(w, f, S) {
   if (d > er - margin) {
     const push = clamp((d - (er - margin)) / margin, 0, 1) * (0.6 + sk.edge * 2.4);
     gx -= (f.x / d) * push; gy -= (f.y / d) * push;
+  }
+  // gale: skilled bots lean into the wind when the downwind edge is close
+  if (w.gale && w.gale.state !== 'calm' && rand01(w) < 0.25 + sk.edge * 0.75) {
+    const c = Math.cos(w.gale.dir), s = Math.sin(w.gale.dir);
+    const look = 250 + 450 * sk.edge;
+    const ax = f.x + c * look, ay = f.y + s * look;
+    if (Math.hypot(ax, ay) > effR(w, Math.atan2(ay, ax)) - 60) {
+      const k = w.gale.state === 'blow' ? 1.2 : 0.7;
+      gx -= c * k * (0.5 + sk.edge); gy -= s * k * (0.5 + sk.edge);
+    }
   }
   // pit
   if (w.pit && d < w.pit + margin) {
@@ -834,6 +881,7 @@ export function stepWorld(w, dt = DT) {
     }
   }
 
+  if (w.gale) stepGale(w, dt);
   for (const f of w.fighters) if (f.brain) botThink(w, f, dt);
   for (const f of w.fighters) step(w, f, dt);
 
@@ -841,11 +889,11 @@ export function stepWorld(w, dt = DT) {
   const F = w.fighters;
   for (let i = 0; i < F.length; i++) {
     const a = F[i]; if (!a.alive || a.state === 'fall') continue;
-    const ar = statsFor(a.mass).r;
+    const ar = statsFor(a.mass, a.cls).r;
     for (let j = i + 1; j < F.length; j++) {
       const c = F[j]; if (!c.alive || c.state === 'fall') continue;
       const dx = c.x - a.x, dy = c.y - a.y;
-      const cr = statsFor(c.mass).r, min = ar + cr;
+      const cr = statsFor(c.mass, c.cls).r, min = ar + cr;
       const d2 = dx * dx + dy * dy;
       if (d2 < min * min && d2 > 0.01) {
         const d = Math.sqrt(d2), o = (min - d) / d;
@@ -880,7 +928,7 @@ export function stepWorld(w, dt = DT) {
     for (let gx = cx - 1; gx <= cx + 1 && !taken; gx++) for (let gy = cy - 1; gy <= cy + 1 && !taken; gy++) {
       const cell = grid.get(gx * 1000 + gy); if (!cell) continue;
       for (const f of cell) {
-        const r = statsFor(f.mass).r + 10;
+        const r = statsFor(f.mass, f.cls).r + 10;
         if ((f.x - o.x) ** 2 + (f.y - o.y) ** 2 < r * r) {
           f.mass += o.v; f.rs.orbs++; f.rs.maxMass = Math.max(f.rs.maxMass, f.mass);
           if (f.isPlayer) w.events.push({ type: 'orb', f, v: o.v });
@@ -904,7 +952,7 @@ export function stepWorld(w, dt = DT) {
       if (!f.isPlayer) { f.deadT += dt; if (f.deadT > 2.5) placeFighter(w, f, START_MASS + Math.floor(Math.pow(w.rand(), 2) * 120)); }
       continue;
     }
-    const S = statsFor(f.mass);
+    const S = statsFor(f.mass, f.cls);
     if (f.hp > S.maxHp) f.hp = S.maxHp;
     // slow mass decay for the very large keeps the leaderboard moving
     if (f.mass > 600) f.mass -= f.mass * 0.0025 * dt;
@@ -923,6 +971,18 @@ export function stepWorld(w, dt = DT) {
     p.rs.bestRank = Math.min(p.rs.bestRank, rank);
     p.rs.maxMass = Math.max(p.rs.maxMass, p.mass);
   }
+}
+
+function stepGale(w, dt) {
+  const g = w.gale;
+  g.t -= dt;
+  if (g.t > 0) return;
+  if (g.state === 'calm') {
+    // the next gust turns at least 60° from the last, so the safe side changes
+    g.dir += (w.rand() < 0.5 ? 1 : -1) * (Math.PI / 3 + w.rand() * Math.PI * 2 / 3);
+    g.state = 'warn'; g.t = GALE.warn; w.events.push({ type: 'galeWarn', dir: g.dir });
+  } else if (g.state === 'warn') { g.state = 'blow'; g.t = GALE.blow; w.events.push({ type: 'gale', dir: g.dir }); }
+  else { g.state = 'calm'; const [lo, hi] = GALE.calm; g.t = lo + w.rand() * (hi - lo); }
 }
 
 function stepHill(w, dt) {

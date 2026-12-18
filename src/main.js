@@ -1,4 +1,4 @@
-import { createWorld, stepWorld, respawnPlayer, statsFor, leaderboard, DT, TAU, angDiff, DIFFS, LAYOUTS, LAYOUT_IDS, TWISTS, dailySpec, HILL, TEAM, ally } from './game.js';
+import { createWorld, stepWorld, respawnPlayer, statsFor, leaderboard, DT, TAU, angDiff, DIFFS, LAYOUTS, LAYOUT_IDS, TWISTS, dailySpec, HILL, TEAM, ally, CLASSES } from './game.js';
 import { render, drawMinimap, fx, spawnParts, floatText, updateFx, cam, drawFighterPublic } from './render.js';
 import { WEAPONS, OUTFITS, ACHIEVEMENTS } from './data.js';
 import { initAudio, setMuted, sfx, audio } from './audio.js';
@@ -8,7 +8,7 @@ const KEY = ID + '.save';
 const $ = (id) => document.getElementById(id);
 
 // ---------- save ----------
-const DEFAULT_SAVE = { v: 1, name: '', diff: 'normal', arena: 'classic', shake: true, muted: false, weapon: 'sword', outfit: 'recruit', ach: {}, totals: { lives: 0, orbs: 0, kos: 0, ringouts: 0, parries: 0 }, best: {}, records: [], arenaBest: {}, daily: {}, seenHelp: false, playMode: 'brawl', koth: {}, team: {}, seenMoat: false };
+const DEFAULT_SAVE = { v: 1, name: '', diff: 'normal', arena: 'classic', shake: true, muted: false, weapon: 'sword', outfit: 'recruit', ach: {}, totals: { lives: 0, orbs: 0, kos: 0, ringouts: 0, parries: 0 }, best: {}, records: [], arenaBest: {}, daily: {}, seenHelp: false, playMode: 'brawl', koth: {}, team: {}, seenMoat: false, cls: 'blade', seenGale: false };
 function loadSave() {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
@@ -20,6 +20,7 @@ const save = loadSave();
 function persist() { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) { /* ignore */ } }
 if (!WEAPONS[save.weapon]) save.weapon = 'sword';
 if (!OUTFITS[save.outfit]) save.outfit = 'recruit';
+if (!CLASSES[save.cls]) save.cls = 'blade';
 const unlocked = (item) => !item.ach || !!save.ach[item.ach];
 setMuted(save.muted);
 
@@ -56,22 +57,23 @@ function startGame(fresh, daily) {
   persist();
   respawnT = 0; $('banner').classList.add('hidden');
   if (!daily && (save.playMode === 'koth' || save.playMode === 'team')) {
-    world = createWorld({ layout: pickLayout(), diff: save.diff, seed: (Math.random() * 1e9) | 0, playerName: save.name || 'You', weapon: save.weapon, outfit: save.outfit, cosmetics: COSMETICS, mode: save.playMode });
+    world = createWorld({ layout: pickLayout(), diff: save.diff, seed: (Math.random() * 1e9) | 0, playerName: save.name || 'You', weapon: save.weapon, outfit: save.outfit, cls: save.cls, cosmetics: COSMETICS, mode: save.playMode });
     setTimeout(() => toast(world.koth ? '⛰ Stand in the gold circle to score. Alone = triple points.' : `🔵 You are Blue. First team to ${world.team.target} knockouts wins.`), 300);
   } else if (daily) {
     const d = dailySpec(dailyDate());
-    world = createWorld({ layout: d.layout, twist: d.twist, diff: d.diff, seed: d.seed, playerName: save.name || 'You', weapon: save.weapon, outfit: save.outfit, cosmetics: COSMETICS });
+    world = createWorld({ layout: d.layout, twist: d.twist, diff: d.diff, seed: d.seed, playerName: save.name || 'You', weapon: save.weapon, outfit: save.outfit, cls: save.cls, cosmetics: COSMETICS });
     world.dailyKey = d.key;
     setTimeout(() => toast(`★ Daily: ${TWISTS[d.twist].name} — ${TWISTS[d.twist].desc}`), 300);
   } else if (fresh || !world.player || (!world.dailyKey && world.diff !== save.diff)) {
-    world = createWorld({ layout: pickLayout(), diff: save.diff, seed: (Math.random() * 1e9) | 0, playerName: save.name || 'You', weapon: save.weapon, outfit: save.outfit, cosmetics: COSMETICS });
+    world = createWorld({ layout: pickLayout(), diff: save.diff, seed: (Math.random() * 1e9) | 0, playerName: save.name || 'You', weapon: save.weapon, outfit: save.outfit, cls: save.cls, cosmetics: COSMETICS });
   } else {
-    world.player.weapon = save.weapon; world.player.outfit = save.outfit; world.player.name = save.name || 'You';
+    world.player.weapon = save.weapon; world.player.outfit = save.outfit; world.player.cls = save.cls; world.player.name = save.name || 'You';
     respawnPlayer(world);
   }
   cam.x = world.player.x; cam.y = world.player.y;
   $('tag').classList.toggle('hidden', !world.dailyKey && !world.koth && !world.team);
   $('tag').classList.toggle('hill', !!(world.koth || world.team));
+  if (world.gale && !save.seenGale) { save.seenGale = true; persist(); setTimeout(() => toast('🌬 Gusts push you the way the chevrons point. Lean into the wind.'), world.koth || world.team || world.dailyKey ? 3600 : 300); }
   if (world.moat && !save.seenMoat) { save.seenMoat = true; persist(); setTimeout(() => toast('🌉 Cross the chasm on the four lit bridges'), world.koth || world.team || world.dailyKey ? 3600 : 300); }
   if (world.dailyKey) $('tag').textContent = `★ Daily · ${TWISTS[world.twist].name}`;
   newFeats = [];
@@ -188,13 +190,13 @@ bindBtn('tParry', (d) => { if (d) pressParry = true; });
 bindBtn('tRoll', (d) => { if (d) pressRoll = true; });
 
 function touchAim(p, mx, my) {
-  const S = statsFor(p.mass);
+  const S = statsFor(p.mass, p.cls);
   const moving = Math.hypot(mx, my) > 0.2;
   const md = moving ? Math.atan2(my, mx) : p.face;
   let best = null, bs = 1e9;
   for (const f of world.fighters) {
     if (f === p || !f.alive || f.state === 'fall' || ally(f, p)) continue;
-    const d = Math.hypot(f.x - p.x, f.y - p.y) - statsFor(f.mass).r;
+    const d = Math.hypot(f.x - p.x, f.y - p.y) - statsFor(f.mass, f.cls).r;
     if (d > S.reach + 140) continue;
     const a = Math.atan2(f.y - p.y, f.x - p.x);
     const sc = d + Math.abs(angDiff(md, a)) * 60 + (f.state === 'windup' ? -30 : 0);
@@ -262,6 +264,7 @@ function refreshMenu() {
   for (const b of $('diffSeg').children) b.classList.toggle('on', b.dataset.d === save.diff);
   if (save.playMode !== 'koth' && save.playMode !== 'team') save.playMode = 'brawl';
   for (const b of $('modeSeg').children) b.classList.toggle('on', b.dataset.m === save.playMode);
+  for (const b of $('clsSeg').children) b.classList.toggle('on', b.dataset.c === save.cls);
   $('playBtn').textContent = save.playMode === 'koth' ? 'FIGHT FOR THE HILL' : save.playMode === 'team' ? 'JOIN BLUE TEAM' : 'FIGHT';
   if (save.arena !== 'random' && !LAYOUTS[save.arena]) save.arena = 'classic';
   for (const b of $('arenaSeg').children) b.classList.toggle('on', b.dataset.l === save.arena);
@@ -277,6 +280,7 @@ function refreshMenu() {
   syncChecks();
 }
 for (const b of $('modeSeg').children) b.onclick = () => { save.playMode = b.dataset.m; persist(); refreshMenu(); sfx('ui'); };
+for (const b of $('clsSeg').children) b.onclick = () => { save.cls = b.dataset.c; persist(); refreshMenu(); sfx('ui'); };
 for (const b of $('diffSeg').children) b.onclick = () => { save.diff = b.dataset.d; persist(); refreshMenu(); sfx('ui'); };
 for (const b of $('arenaSeg').children) b.onclick = () => {
   save.arena = b.dataset.l; persist(); refreshMenu(); sfx('ui');
@@ -286,7 +290,7 @@ $('playBtn').onclick = () => startGame(true);
 $('dailyBtn').onclick = () => startGame(true, true);
 $('recordsBtn').onclick = () => { showScreen('records'); renderRecords(); };
 function renderRecords() {
-  const rows = save.records.map((r, i) => `<tr><td>${i + 1}</td><td><b>${r.m}</b></td><td>${r.k}</td><td>${r.r}</td><td style="white-space:normal">${r.dl ? "★ " : ""}${LAYOUTS[r.l] ? LAYOUTS[r.l].name : r.l}${r.tw && r.tw !== 'none' ? ' · ' + TWISTS[r.tw].name : ''}</td><td>${DIFFS[r.d] ? DIFFS[r.d].name : r.d}</td><td>${r.at.slice(5)}</td></tr>`).join('');
+  const rows = save.records.map((r, i) => `<tr><td>${i + 1}</td><td><b>${r.m}</b></td><td>${r.k}</td><td>${r.r}</td><td style="white-space:normal">${r.dl ? "★ " : ""}${r.c === 'spear' ? '🔱 ' : ''}${LAYOUTS[r.l] ? LAYOUTS[r.l].name : r.l}${r.tw && r.tw !== 'none' ? ' · ' + TWISTS[r.tw].name : ''}</td><td>${DIFFS[r.d] ? DIFFS[r.d].name : r.d}</td><td>${r.at.slice(5)}</td></tr>`).join('');
   $('recTop').innerHTML = rows ? `<table><tr><th>#</th><th>Might</th><th>KO</th><th>Ring</th><th>Arena</th><th>Diff</th><th>Date</th></tr>${rows}</table>` : '<p class="muted">No lives recorded yet.</p>';
   const ab = [];
   for (const d of ['easy', 'normal', 'hard']) for (const l of LAYOUT_IDS) ab.push(`<div><b>${save.arenaBest[d + ':' + l] || '-'}</b>${LAYOUTS[l].name} · ${DIFFS[d].name}</div>`);
@@ -327,8 +331,8 @@ function renderArmory() {
 }
 function drawPreview() {
   const c = $('preview').getContext('2d');
-  const f = { x: 0, y: 0, mass: 120, alive: true, state: 'idle', st: 0, face: -0.5, swingDir: 1, weapon: save.weapon, outfit: save.outfit, name: '', grace: 0, riposte: 0, isPlayer: true, hp: 1, sweep: 0 };
-  const z = 200 / (statsFor(f.mass).reach * 2.4);
+  const f = { x: 0, y: 0, mass: 120, alive: true, state: 'idle', st: 0, face: -0.5, swingDir: 1, weapon: save.weapon, outfit: save.outfit, cls: save.cls, name: '', grace: 0, riposte: 0, isPlayer: true, hp: 1, sweep: 0 };
+  const z = 200 / (statsFor(f.mass, f.cls).reach * 2.4);
   c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, 200, 200);
   c.fillStyle = '#2a2530'; c.beginPath(); c.arc(100, 100, 98, 0, TAU); c.fill();
   c.setTransform(z, 0, 0, z, 100, 100);
@@ -390,7 +394,7 @@ function endLife(ev, cause) {
     const keys = Object.keys(save.daily).sort();
     while (keys.length > 14) delete save.daily[keys.shift()];
   }
-  const entry = { m: best, k: rs.kos, r: rs.ringouts, p: rs.parries, t: Math.round(rs.time), d: world.diff, l: world.layout, tw: world.twist, dl: !!world.dailyKey, at: new Date().toISOString().slice(0, 10) };
+  const entry = { m: best, k: rs.kos, r: rs.ringouts, p: rs.parries, t: Math.round(rs.time), d: world.diff, l: world.layout, tw: world.twist, dl: !!world.dailyKey, c: world.player.cls, at: new Date().toISOString().slice(0, 10) };
   let topRank = 0;
   if (rs.time > 5) {
     save.records.push(entry);
@@ -485,7 +489,8 @@ function handleEvents() {
           fx.shake = Math.max(fx.shake, e.f === p ? 14 : e.rip ? 12 : 7);
           if (e.f === p) fx.flash = 1;
         }
-        if (e.armored && v > 0.1) floatText(e.f.x, e.f.y - statsFor(e.f.mass).r - 30, 'ARMOR', '#9fb4c8', 13);
+        if (e.armored && v > 0.1) floatText(e.f.x, e.f.y - statsFor(e.f.mass, e.f.cls).r - 30, 'ARMOR', '#9fb4c8', 13);
+        if (e.shaft && e.by === p) floatText(e.f.x, e.f.y - statsFor(e.f.mass, e.f.cls).r - 30, 'SHAFT — back off', '#c9b8a0', 13);
         break;
       }
       case 'parry': {
@@ -511,12 +516,14 @@ function handleEvents() {
       }
       case 'crack': sfx('crack', 0.4); break;
       case 'collapse': sfx('collapse', 0.5); fx.shake = Math.max(fx.shake, 5); break;
+      case 'galeWarn': sfx('crack', 0.25); break;
+      case 'gale': sfx('collapse', 0.3); break;
       case 'ko': {
         const v = near(e.x, e.y);
         if (e.cause !== 'fall') { spawnParts(e.x, e.y, 30, '#ffcf40', 420, 0.7, 4); sfx('ko', e.f === p || e.by === p ? 1 : v * 0.5); }
         if (e.by === p) {
           const gain = Math.floor(10 + e.mass * (e.cause === 'fall' ? 0.35 : 0.2));
-          floatText(p.x, p.y - statsFor(p.mass).r - 40, `KO +${gain}`, '#ffd45a', 26, 1.3);
+          floatText(p.x, p.y - statsFor(p.mass, p.cls).r - 40, `KO +${gain}`, '#ffd45a', 26, 1.3);
           fx.shake = Math.max(fx.shake, 10);
         }
         if (e.f === p) {
@@ -531,7 +538,7 @@ function handleEvents() {
       }
       case 'hillWarn': toast('⛰ The hill moves soon: follow the dashed ring'); break;
       case 'hillMove': sfx('crack', 0.6); break;
-      case 'king': if (e.f === p) { sfx('ach', 0.6); floatText(p.x, p.y - statsFor(p.mass).r - 40, 'KING! ×3', '#5bd4ff', 24, 1.2); } break;
+      case 'king': if (e.f === p) { sfx('ach', 0.6); floatText(p.x, p.y - statsFor(p.mass, p.cls).r - 40, 'KING! ×3', '#5bd4ff', 24, 1.2); } break;
       case 'hillEnd': finishMatch(); break;
       case 'teamEnd': finishTeam(); break;
     }
@@ -570,7 +577,7 @@ function updateHud(dt) {
     $('tag').innerHTML = `⛰ <b>${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}</b> · ${Math.floor(p.hill)} pts · ${st}`;
   }
   $('board').innerHTML = html;
-  const S = statsFor(p.mass);
+  const S = statsFor(p.mass, p.cls);
   $('hpfill').style.width = Math.max(0, p.hp / S.maxHp * 100) + '%';
   const mx = Math.round(S.maxHp);
   $('hptext').textContent = `${Math.min(mx, Math.max(0, Math.ceil(p.hp)))} / ${mx}`;

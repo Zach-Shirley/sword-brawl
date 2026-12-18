@@ -45,6 +45,10 @@
       <button data-m="koth">Hill<small>hold the circle</small></button>
       <button data-m="team">Team<small>Blue vs Red</small></button>
     </div>
+    <div class="seg cls" id="clsSeg">
+      <button data-c="blade">⚔ Blade<small>wide swing</small></button>
+      <button data-c="spear">🔱 Spear<small>long thrust</small></button>
+    </div>
     <div class="seg" id="diffSeg">
       <button data-d="easy">Easy<small>20 bots</small></button>
       <button data-d="normal">Normal<small>28 bots</small></button>
@@ -55,6 +59,7 @@
       <button data-l="hollow">Hollow</button>
       <button data-l="pillars">Pillars</button>
       <button data-l="moat">Moat</button>
+      <button data-l="gale">Gale</button>
       <button data-l="random">Random</button>
     </div>
     <p id="arenaDesc" class="muted arenadesc"></p>
@@ -77,7 +82,7 @@
 <div id="armory" class="screen hidden">
   <div class="panel wide">
     <h2>Armory</h2>
-    <p class="muted">Looks only: every weapon and outfit fights exactly the same.</p>
+    <p class="muted">Looks only: every weapon and outfit fights exactly the same. Blade or Spear is picked on the main menu.</p>
     <canvas id="preview" width="200" height="200"></canvas>
     <div class="seg" id="armTabs"><button data-t="weapons" class="on">Weapons</button><button data-t="outfits">Outfits</button></div>
     <div id="armGrid" class="grid"></div>
@@ -119,10 +124,12 @@
       <li><b>Roll</b> — Space / L, or ROLL. Brief invulnerability; dodge through a swing.</li>
       <li><b>Move</b> — WASD or arrows, aim with the mouse. On touch, drag the left side; swings aim at the nearest foe.</li>
       <li>A <span style="color:#ff6b6b">red wedge</span> means a foe is winding up at you.</li>
+      <li><b>Blade or Spear</b> (main menu): the blade sweeps a wide arc. The spear thrusts in a narrow line with much longer reach but winds up a little slower; a foe right up against you only takes the shaft (60% damage and knockback). Some bots carry spears too.</li>
       <li>Collect orbs and knock foes out to gain <b>might</b>: more reach and health, but slower swings.</li>
       <li>The <b>edge crumbles</b>: glowing sectors fall away. Knock a foe off for a <b>ring-out</b>, worth more might. Spikes pop up on the dark pads.</li>
       <li><b>Arenas:</b> Classic is an open ring. Hollow has a pit in the middle you can fall into. Pillars are solid: a hard knock into one is a wall-slam that hurts and stuns.</li>
       <li><b>Moat:</b> an island ringed by a chasm. Cross on the four bridges, and knock foes off them.</li>
+      <li><b>Gale Peak:</b> every few seconds a gust blows across the arena. Chevrons and a "GUST" countdown show which way. Small fighters are pushed hardest; lean into the wind or roll, and hits carried downwind fly farther.</li>
       <li><b>King of the Hill:</b> a 3-minute match. Stand in the gold circle to score: 3 points a second alone, 1 when it's shared. The hill moves every 36 seconds; a dashed ring shows where it goes next. You respawn after a knockout and keep your points.</li>
       <li><b>Team Brawl:</b> you fight for Blue against Red. Teammates (blue rings) can't hurt each other. Every knockout scores for the other side; first to the target (25 Easy, 40 Normal, 50 Hard), or the leader after 3 minutes, wins.</li>
       <li>P / Esc pauses. Feats unlock looks in the Armory.</li>

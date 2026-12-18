@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorld, stepWorld, statsFor, respawnPlayer, DIFFS, PARRY_ACTIVE, ROLL_IFRAME } from '../src/game.js';
+import { createWorld, stepWorld, statsFor, respawnPlayer, DIFFS, PARRY_ACTIVE, ROLL_IFRAME, galePush, dailySpec, CLASSES } from '../src/game.js';
 import { ACHIEVEMENTS, WEAPONS, OUTFITS } from '../src/data.js';
 
 const lone = (diff = 'normal') => {
@@ -112,7 +112,7 @@ test('unknown layout falls back to classic (old saves)', () => {
 });
 
 test('daily spec is stable for a date and twists change the rules', async () => {
-  const { dailySpec, TWISTS } = await import('../src/game.js');
+  const { TWISTS } = await import('../src/game.js');
   const a = dailySpec(new Date(2026, 11, 17)), b = dailySpec(new Date(2026, 11, 17)), c = dailySpec(new Date(2026, 11, 18));
   assert.deepEqual(a, b);
   assert.notEqual(a.seed, c.seed);
@@ -163,7 +163,6 @@ test('King of the Hill: alone scores triple, shared scores single, match ends', 
 });
 
 test('daily arenas for days before Moat existed are unchanged', async () => {
-  const { dailySpec } = await import('../src/game.js');
   // recorded before Moat was added
   assert.equal(dailySpec(new Date(2026, 11, 17)).layout, 'pillars');
   assert.equal(dailySpec(new Date(2026, 11, 17)).twist, 'giants');
@@ -211,4 +210,45 @@ test('outside Team Brawl nobody has a team (no rings, no ally rules)', () => {
     const w = createWorld({ seed: 2, mode });
     assert.ok(w.fighters.every((f) => f.team === -1), mode);
   }
+});
+
+test('Spear: longer reach, narrower arc; up close only the shaft lands', () => {
+  const B = statsFor(100, 'blade'), S = statsFor(100, 'spear');
+  assert.ok(S.reach > B.reach * 1.2 && S.arc < B.arc / 2);
+  assert.equal(statsFor(100).reach, B.reach); // no class = blade (old saves)
+  const hitAt = (dist) => {
+    const w = createWorld({ seed: 3, cls: 'spear' });
+    const p = w.player, t = w.fighters[1];
+    w.fighters = [p, t]; w.spikes = []; p.grace = t.grace = 0; p.mass = t.mass = 100;
+    p.hp = t.hp = statsFor(100).maxHp; p.x = 0; p.y = 0; t.x = dist; t.y = 0; t.brain = null;
+    p.input.aim = 0; p.face = 0; p.input.swing = true;
+    let amt = 0;
+    for (let i = 0; i < 60 && !amt; i++) { stepWorld(w); p.input.swing = false; for (const e of w.events) if (e.type === 'hit') amt = e.amt; w.events.length = 0; }
+    return amt;
+  };
+  const tip = hitAt(S.reach + S.r - 10), shaft = hitAt(S.r * 2 + 4);
+  assert.ok(tip > 0 && shaft > 0);
+  assert.ok(Math.abs(shaft - tip * CLASSES.spear.shaft) < 0.01, `${shaft} vs ${tip}`);
+});
+
+test('some bots carry spears, and the arena per seed is unchanged by it', () => {
+  const a = createWorld({ seed: 9, diff: 'hard' }), b = createWorld({ seed: 9, diff: 'hard', spearShare: 0 });
+  const n = a.fighters.filter((f) => f.cls === 'spear').length;
+  assert.ok(n >= 5 && n <= 20, `${n} spears`);
+  assert.ok(b.fighters.every((f) => f.cls === 'blade'));
+  assert.deepEqual(a.fighters.map((f) => f.mass), b.fighters.map((f) => f.mass));
+  assert.equal(a.player.cls, 'blade');
+});
+
+test('Gale Peak: calm, warning, gust; a gust pushes small fighters more', () => {
+  const w = createWorld({ layout: 'gale', seed: 6 });
+  const seen = new Set();
+  for (let i = 0; i < 60 * 30; i++) { stepWorld(w); seen.add(w.gale.state); w.events.length = 0; }
+  assert.deepEqual([...seen].sort(), ['blow', 'calm', 'warn']);
+  assert.ok(galePush(10) > galePush(800) * 2);
+});
+
+test('the 2026-12-18 daily kept its arena when Gale Peak was added', () => {
+  const d = dailySpec(new Date(2026, 11, 18));
+  assert.equal(d.layout, 'classic'); assert.equal(d.twist, 'feast');
 });

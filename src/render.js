@@ -45,7 +45,7 @@ export const cam = { x: 0, y: 0, z: 1 };
 export function render(ctx, w, W, H, dpr, opts) {
   const p = opts.focus;
   if (p) {
-    const S = statsFor(p.mass);
+    const S = statsFor(p.mass, p.cls);
     const view = 520 + S.reach * 3;
     const tz = Math.sqrt(W * H) / view;
     cam.z += (tz - cam.z) * 0.05;
@@ -78,6 +78,18 @@ export function render(ctx, w, W, H, dpr, opts) {
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, w.pit, 0, TAU); ctx.fill();
     ctx.strokeStyle = 'rgba(255,120,60,0.45)'; ctx.lineWidth = 8; ctx.stroke();
     ctx.strokeStyle = '#5b5068'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(0, 0, w.pit + 8, 0, TAU); ctx.stroke();
+  } else if (w.gale) {
+    // compass rose for Gale Peak; the needle swings to the coming gust
+    ctx.fillStyle = 'rgba(150,200,235,0.1)';
+    for (let i = 0; i < 8; i++) {
+      const a = i * TAU / 8, L = i % 2 ? 130 : 240, c = Math.cos(a), s = Math.sin(a);
+      ctx.beginPath(); ctx.moveTo(c * L, s * L); ctx.lineTo(-s * 34, c * 34); ctx.lineTo(s * 34, -c * 34); ctx.closePath(); ctx.fill();
+    }
+    if (w.gale.state !== 'calm') {
+      const c = Math.cos(w.gale.dir), s = Math.sin(w.gale.dir);
+      ctx.fillStyle = w.gale.state === 'blow' ? 'rgba(160,220,255,0.55)' : `rgba(160,220,255,${0.25 + 0.2 * Math.sin(w.t * 12)})`;
+      ctx.beginPath(); ctx.moveTo(c * 260, s * 260); ctx.lineTo(-s * 40, c * 40); ctx.lineTo(s * 40, -c * 40); ctx.closePath(); ctx.fill();
+    }
   } else {
     // centre emblem
     ctx.strokeStyle = 'rgba(179,38,46,0.35)'; ctx.lineWidth = 8;
@@ -223,28 +235,74 @@ export function render(ctx, w, W, H, dpr, opts) {
       ctx.restore();
     }
   }
+  if (w.gale && w.gale.state !== 'calm') drawGale(ctx, w, W, H, p);
   if (fx.flash > 0) { ctx.fillStyle = `rgba(255,40,40,${fx.flash * 0.25})`; ctx.fillRect(0, 0, W, H); }
   // vignette when low hp
-  if (p && p.alive && p.hp < statsFor(p.mass).maxHp * 0.3) {
+  if (p && p.alive && p.hp < statsFor(p.mass, p.cls).maxHp * 0.3) {
     const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.7);
     g.addColorStop(0, 'rgba(120,0,0,0)'); g.addColorStop(1, `rgba(140,0,0,${0.35 + 0.1 * Math.sin(w.t * 6)})`);
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   }
 }
 
+// Gale Peak, screen space: chevrons around the player warn of the gust; streaks while it blows.
+function drawGale(ctx, w, W, H, p) {
+  const g = w.gale, c = Math.cos(g.dir), s = Math.sin(g.dir);
+  if (g.state === 'blow') {
+    ctx.strokeStyle = 'rgba(200,235,255,0.22)'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+    ctx.beginPath();
+    const span = W + H, n = 46;
+    for (let i = 0; i < n; i++) {
+      const h1 = Math.sin(i * 127.1) * 43758.5453, h2 = Math.sin(i * 311.7) * 12345.678;
+      const u = ((h1 - Math.floor(h1)) * span + w.t * 900) % span - span / 2, v = ((h2 - Math.floor(h2)) - 0.5) * span;
+      const x = W / 2 + c * u - s * v, y = H / 2 + s * u + c * v, L = 40 + (i % 5) * 14;
+      ctx.moveTo(x, y); ctx.lineTo(x - c * L, y - s * L);
+    }
+    ctx.stroke();
+  }
+  if (!p || !p.alive) return;
+  const rr = Math.min(W, H) * 0.3, warn = g.state === 'warn';
+  const al = warn ? 0.75 + 0.25 * Math.sin(w.t * 14) : 0.55;
+  ctx.save(); ctx.translate(W / 2 + c * rr, H / 2 + s * rr); ctx.rotate(g.dir);
+  ctx.fillStyle = `rgba(185,232,255,${al})`; ctx.strokeStyle = 'rgba(10,30,50,0.6)'; ctx.lineWidth = 2;
+  for (let k = 0; k < 3; k++) {
+    const o = k * 16 - 16;
+    ctx.beginPath(); ctx.moveTo(o + 12, 0); ctx.lineTo(o - 6, -14); ctx.lineTo(o, 0); ctx.lineTo(o - 6, 14); ctx.closePath(); ctx.stroke(); ctx.fill();
+  }
+  ctx.restore();
+  if (warn) {
+    ctx.font = '700 15px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const tx = W / 2 + c * (rr + 40), ty = H / 2 + s * (rr + 40);
+    ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.fillStyle = '#cfeeff';
+    const txt = `GUST ${Math.ceil(g.t)}`;
+    ctx.strokeText(txt, tx, ty); ctx.fillText(txt, tx, ty);
+  }
+}
+
 function weaponAngle(f, S) {
-  const start = f.face - f.swingDir * ARC / 2, end = f.face + f.swingDir * ARC / 2;
+  const A = S.arc, rest = S.shaft ? 0.35 : 0.9;
+  const start = f.face - f.swingDir * A / 2, end = f.face + f.swingDir * A / 2;
   switch (f.state) {
-    case 'windup': { const k = Math.min(1, f.st / f.swingWind); return start - f.swingDir * 0.45 * k; }
-    case 'swing': { const e = 1 - Math.pow(1 - f.sweep, 2); return start + f.swingDir * ARC * e; }
-    case 'recover': { const k = Math.min(1, f.st / statsFor(f.mass).recover); return end + (f.face + f.swingDir * 0.9 - end) * k * k; }
+    case 'windup': { const k = Math.min(1, f.st / f.swingWind); return start - f.swingDir * (S.shaft ? 0.15 : 0.45) * k; }
+    case 'swing': { const e = 1 - Math.pow(1 - f.sweep, 2); return start + f.swingDir * A * e; }
+    case 'recover': { const k = Math.min(1, f.st / S.recover); return end + (f.face + f.swingDir * rest - end) * k * k; }
     case 'parry': return f.face;
-    default: return f.face + f.swingDir * 0.9;
+    default: return f.face + f.swingDir * rest;
+  }
+}
+// spear thrust: drawn pulled back at rest and in the wind-up, full length during the thrust
+function weaponExt(f, S) {
+  if (!S.shaft) return 1;
+  switch (f.state) {
+    case 'windup': return 0.78 - 0.1 * Math.min(1, f.st / f.swingWind);
+    case 'swing': return 0.68 + 0.32 * Math.min(1, f.sweep * 1.6);
+    case 'recover': return 1 - 0.22 * Math.min(1, f.st / S.recover);
+    default: return 0.78;
   }
 }
 
 function drawFighter(ctx, w, f, opts) {
-  const S = statsFor(f.mass), r = S.r;
+  const S = statsFor(f.mass, f.cls), r = S.r;
   const O = OUTFITS[f.outfit] || OUTFITS.recruit, Wp = WEAPONS[f.weapon] || WEAPONS.sword;
   let scale = 1;
   if (f.state === 'fall') scale = Math.max(0.05, 1 - f.fallT / 0.6);
@@ -262,10 +320,10 @@ function drawFighter(ctx, w, f, opts) {
     const friend = f.isPlayer || (w.player && f.team >= 0 && f.team === w.player.team);
     ctx.fillStyle = friend ? `rgba(255,255,255,${0.05 + 0.12 * k})` : `rgba(255,60,60,${0.06 + 0.2 * k})`;
     if (f.swingMult > 1) ctx.fillStyle = `rgba(255,210,60,${0.1 + 0.25 * k})`;
-    ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, S.reach, f.face - ARC / 2, f.face + ARC / 2); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, S.reach, f.face - S.arc / 2, f.face + S.arc / 2); ctx.closePath(); ctx.fill();
   }
   if (f.state === 'swing') {
-    const start = f.face - f.swingDir * ARC / 2, cur = weaponAngle(f, S);
+    const start = f.face - f.swingDir * S.arc / 2, cur = weaponAngle(f, S);
     ctx.fillStyle = f.swingMult > 1 ? 'rgba(255,215,90,0.45)' : 'rgba(255,255,255,0.28)';
     ctx.beginPath(); ctx.moveTo(0, 0);
     if (f.swingDir > 0) ctx.arc(0, 0, S.reach, start, cur); else ctx.arc(0, 0, S.reach, cur, start);
@@ -283,7 +341,7 @@ function drawFighter(ctx, w, f, opts) {
   if (f.grace > 0 && Math.floor(w.t * 10) % 2) ctx.globalAlpha = 0.45;
   // weapon behind/in front: draw weapon after body when swinging
   const wa = weaponAngle(f, S);
-  const drawW = () => drawWeapon(ctx, Wp, wa, r, S.reach);
+  const drawW = () => drawWeapon(ctx, Wp, wa, r, S.reach * weaponExt(f, S), !!S.shaft);
   if (f.state !== 'swing') drawW();
   // body
   ctx.fillStyle = O.body;
@@ -345,12 +403,25 @@ function drawHelm(ctx, O, face, r) {
   ctx.restore();
 }
 
-function drawWeapon(ctx, Wp, a, r, reach) {
+function drawWeapon(ctx, Wp, a, r, reach, spear) {
   ctx.save();
   ctx.rotate(a);
-  const L = reach, base = r * 0.55;
+  const L = reach, base = spear ? -r * 0.5 : r * 0.55;
   const th = Math.max(4, r * 0.22);
   ctx.lineCap = 'round';
+  if (spear) {
+    // long hilt-coloured shaft, a leaf-shaped head in the skin's blade colours
+    const hl = Math.max(th * 3.4, (L - base) * 0.22), hw = th * 0.95;
+    if (Wp.glow) { ctx.strokeStyle = Wp.glow; ctx.globalAlpha *= 0.35; ctx.lineWidth = th * 2.2; ctx.beginPath(); ctx.moveTo(L - hl, 0); ctx.lineTo(L, 0); ctx.stroke(); ctx.globalAlpha /= 0.35; }
+    ctx.strokeStyle = Wp.hilt; ctx.lineWidth = th * 0.55;
+    ctx.beginPath(); ctx.moveTo(base, 0); ctx.lineTo(L - hl * 0.8, 0); ctx.stroke();
+    ctx.fillStyle = Wp.blade;
+    ctx.beginPath(); ctx.moveTo(L - hl, 0); ctx.quadraticCurveTo(L - hl * 0.55, -hw * 1.5, L, 0); ctx.quadraticCurveTo(L - hl * 0.55, hw * 1.5, L - hl, 0); ctx.fill();
+    ctx.strokeStyle = Wp.edge; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(L - hl * 0.85, 0); ctx.lineTo(L - th * 0.3, 0); ctx.stroke();
+    ctx.fillStyle = Wp.edge; ctx.fillRect(L - hl - th * 0.4, -th * 0.55, th * 0.4, th * 1.1);
+    ctx.restore();
+    return;
+  }
   if (Wp.glow) { ctx.strokeStyle = Wp.glow; ctx.globalAlpha *= 0.35; ctx.lineWidth = th * 2.4; ctx.beginPath(); ctx.moveTo(base + th, 0); ctx.lineTo(L, 0); ctx.stroke(); ctx.globalAlpha /= 0.35; }
   switch (Wp.style) {
     case 'axe': case 'hammer': case 'club': {
@@ -399,7 +470,7 @@ function drawWeapon(ctx, Wp, a, r, reach) {
 
 function drawLabel(ctx, w, f, z, opts, part) {
   if (f.state === 'fall') return;
-  const S = statsFor(f.mass), r = S.r;
+  const S = statsFor(f.mass, f.cls), r = S.r;
   const fs = Math.min(20 / z, Math.max(11 / z, r * 0.45));
   if (part === 'name') {
   ctx.font = `700 ${fs}px system-ui, sans-serif`;
@@ -493,6 +564,13 @@ export function drawMinimap(ctx, w, size, me, crownId) {
     ctx.strokeStyle = '#000'; ctx.lineWidth = (m.r1 - m.r0) * s; ctx.beginPath(); ctx.arc(0, 0, (m.r0 + m.r1) / 2 * s, 0, TAU); ctx.stroke();
     ctx.strokeStyle = '#7a6248'; ctx.lineWidth = Math.max(2, m.bw * 2 * s);
     ctx.beginPath(); for (const a of m.bridges) { ctx.moveTo(Math.cos(a) * m.r0 * s, Math.sin(a) * m.r0 * s); ctx.lineTo(Math.cos(a) * m.r1 * s, Math.sin(a) * m.r1 * s); } ctx.stroke();
+  }
+  if (w.gale && w.gale.state !== 'calm') {
+    const c = Math.cos(w.gale.dir), sn = Math.sin(w.gale.dir), L = size * 0.32;
+    ctx.strokeStyle = w.gale.state === 'blow' ? 'rgba(170,225,255,0.8)' : 'rgba(170,225,255,0.45)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(-c * L, -sn * L); ctx.lineTo(c * L, sn * L);
+    ctx.moveTo(c * L, sn * L); ctx.lineTo(c * L * 0.7 - sn * L * 0.2, sn * L * 0.7 + c * L * 0.2);
+    ctx.moveTo(c * L, sn * L); ctx.lineTo(c * L * 0.7 + sn * L * 0.2, sn * L * 0.7 - c * L * 0.2); ctx.stroke();
   }
   if (w.koth && !w.koth.over) {
     const h = w.koth.hill;
