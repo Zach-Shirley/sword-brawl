@@ -300,3 +300,17 @@ test('Warlord mode ends at the bell; other modes have no Warlord', () => {
   for (let i = 0; i < 60 * 20; i++) stepWorld(b);
   assert.ok(!b.war && !b.fighters.some((f) => f.boss));
 });
+
+test('Warlord mode: a knockout costs 15% of your points; other modes keep them', () => {
+  for (const mode of ['war', 'koth']) {
+    const w = createWorld({ mode, diff: 'normal', seed: 21 });
+    const p = w.player; p.wp = 40; p.hill = 40; p.grace = 0; p.hp = 0.5;
+    const e = w.fighters.find((f) => !f.isPlayer && f.alive);
+    e.x = p.x + 50; e.y = p.y; e.grace = 0; e.state = 'idle'; e.brain = null; e.input = { mx: 0, my: 0, aim: Math.PI, swing: true, parry: false, roll: false };
+    let ko = null;
+    for (let i = 0; i < 90 && p.alive; i++) { p.input.mx = p.input.my = 0; stepWorld(w); for (const ev of w.events) if (ev.type === 'ko' && ev.f === p) ko = ev; w.events.length = 0; }
+    assert.ok(!p.alive && ko);
+    if (mode === 'war') { assert.ok(Math.abs(p.wp - 34) < 1e-9); assert.ok(Math.abs(ko.lost - 6) < 1e-9); }
+    else { assert.equal(p.hill, 40); assert.equal(ko.lost, 0); }
+  }
+});

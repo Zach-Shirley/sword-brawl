@@ -1,4 +1,4 @@
-import { statsFor, ARENA_R, BAND, SECTORS, TAU, ARC, PARRY_ACTIVE, spikeState, ROLL_T } from './game.js';
+import { statsFor, fstats, ARENA_R, BAND, SECTORS, TAU, ARC, PARRY_ACTIVE, spikeState, ROLL_T } from './game.js';
 import { WEAPONS, OUTFITS } from './data.js';
 
 export const fx = { parts: [], texts: [], shake: 0, flash: 0 };
@@ -45,7 +45,7 @@ export const cam = { x: 0, y: 0, z: 1 };
 export function render(ctx, w, W, H, dpr, opts) {
   const p = opts.focus;
   if (p) {
-    const S = statsFor(p.mass, p.cls);
+    const S = fstats(p);
     const view = 520 + S.reach * 3;
     const tz = Math.sqrt(W * H) / view;
     cam.z += (tz - cam.z) * 0.05;
@@ -210,7 +210,7 @@ export function render(ctx, w, W, H, dpr, opts) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   // hill or Warlord off screen: an arrow on a ring around the player points the way
   const boss = w.war && !w.war.over && w.war.boss ? w.fighters.find((f) => f.id === w.war.boss && f.alive) : null;
-  const goal = w.koth && !w.koth.over ? w.koth.hill : boss ? { x: boss.x, y: boss.y, r: statsFor(boss.mass, boss.cls).r } : null;
+  const goal = w.koth && !w.koth.over ? w.koth.hill : boss ? { x: boss.x, y: boss.y, r: fstats(boss).r } : null;
   if (goal && p && p.alive) {
     const h = goal;
     const hx = (h.x - cam.x) * z + W / 2, hy = (h.y - cam.y) * z + H / 2;
@@ -241,7 +241,7 @@ export function render(ctx, w, W, H, dpr, opts) {
   if (w.gale && w.gale.state !== 'calm') drawGale(ctx, w, W, H, p);
   if (fx.flash > 0) { ctx.fillStyle = `rgba(255,40,40,${fx.flash * 0.25})`; ctx.fillRect(0, 0, W, H); }
   // vignette when low hp
-  if (p && p.alive && p.hp < statsFor(p.mass, p.cls).maxHp * 0.3) {
+  if (p && p.alive && p.hp < fstats(p).maxHp * 0.3) {
     const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.7);
     g.addColorStop(0, 'rgba(120,0,0,0)'); g.addColorStop(1, `rgba(140,0,0,${0.35 + 0.1 * Math.sin(w.t * 6)})`);
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
@@ -308,7 +308,7 @@ function weaponExt(f, S) {
 const BOSS_O = { body: '#3a1616', trim: '#c0392b', helm: 'horns', plume: null };
 const BOSS_W = { blade: '#5d6168', edge: '#ff7a4a', hilt: '#2a1208', style: 'axe', glow: '#ff3c1f' };
 function drawFighter(ctx, w, f, opts) {
-  const S = statsFor(f.mass, f.cls), r = S.r;
+  const S = fstats(f), r = S.r;
   const O = f.boss ? BOSS_O : OUTFITS[f.outfit] || OUTFITS.recruit, Wp = f.boss ? BOSS_W : WEAPONS[f.weapon] || WEAPONS.sword;
   let scale = 1;
   if (f.state === 'fall') scale = Math.max(0.05, 1 - f.fallT / 0.6);
@@ -487,7 +487,7 @@ function drawWeapon(ctx, Wp, a, r, reach, spear) {
 
 function drawLabel(ctx, w, f, z, opts, part) {
   if (f.state === 'fall') return;
-  const S = statsFor(f.mass, f.cls), r = S.r;
+  const S = fstats(f), r = S.r;
   const fs = Math.min(20 / z, Math.max(11 / z, r * 0.45));
   if (part === 'name') {
   ctx.font = `700 ${fs}px system-ui, sans-serif`;

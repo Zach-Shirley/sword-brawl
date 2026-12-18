@@ -51,7 +51,7 @@ export const CLASS_IDS = Object.keys(CLASSES);
 export const WARLORD = { name: 'Warlord', reach: 1.15, arc: 3.3, dmg: 1, windup: 1.7, recover: 1.5, kb: 1.25, hp: 4, speed: 0.8, kbTaken: 0.5 };
 // Warlord mode: a 3-minute match. Warlords rise one at a time, each wave bigger.
 // Score 1 point per 10 damage dealt to a Warlord and a bonus for the felling blow.
-export const WAR = { dur: 180, first: 8, gap: 10, mass: 900, step: 300, hp: 4, fell: 30, per: 10, r: 800 };
+export const WAR = { dur: 180, first: 8, gap: 10, mass: 900, step: 300, hp: 4, fell: 30, per: 10, r: 800, koCost: 0.15 };
 // Share of bots that carry a spear. Drawn from its own RNG so arenas and bot sizes stay the same per seed.
 export const SPEAR_SHARE = 0.3;
 
@@ -75,7 +75,11 @@ export function statsFor(m, cls) {
     recover: (0.2 + 0.14 * k) * C.recover,
   };
 }
-export const fstats = (f) => statsFor(f.mass, f.cls);
+// Cached per fighter: stats only change with might or class. Saves thousands of small objects a second.
+export function fstats(f) {
+  if (f._sm !== f.mass || f._sc !== f.cls) { f._s = statsFor(f.mass, f.cls); f._sm = f.mass; f._sc = f.cls; }
+  return f._s;
+}
 
 const NAMES = ['Brakka', 'Velm', 'Oskar', 'Tide', 'Rook', 'Mirelle', 'Gast', 'Juno', 'Pell', 'Harrow', 'Kestrel', 'Duna', 'Fenn', 'Ivo', 'Sable', 'Thorne', 'Wren', 'Corvin', 'Lute', 'Maro', 'Nix', 'Quill', 'Ruma', 'Stav', 'Tamsin', 'Ulla', 'Varek', 'Yorra', 'Zeb', 'Bram', 'Cinder', 'Dorn', 'Elko', 'Frey', 'Grit', 'Hale', 'Isk', 'Jorund', 'Kip', 'Lark', 'Moss', 'Nell', 'Orrin', 'Pike', 'Rhun', 'Siv', 'Tor', 'Vale', 'Wick', 'Ysolde', 'Axle', 'Bolt', 'Crag', 'Dusk', 'Ember', 'Flint'];
 
@@ -247,7 +251,7 @@ function safeSpot(w, avoid) {
     const x = Math.cos(a) * d, y = Math.sin(a) * d;
     let score = 9999;
     // distance to each foe's reach, not its centre, so giants count as nearer
-    for (const f of w.fighters) if (f.alive) score = Math.min(score, (Math.hypot(f.x - x, f.y - y) - statsFor(f.mass, f.cls).reach) * (f.isPlayer && avoid ? 0.6 : 1));
+    for (const f of w.fighters) if (f.alive) score = Math.min(score, (Math.hypot(f.x - x, f.y - y) - fstats(f).reach) * (f.isPlayer && avoid ? 0.6 : 1));
     if (blocked(w, x, y, 60)) score = -1e8;
     if (score > bestScore) { bestScore = score; best = { x, y }; }
   }
@@ -329,10 +333,10 @@ export function respawnPlayer(w) {
   f.kills = 0;
 }
 
-const canAct = (f) => f.state === 'idle' || (f.state === 'recover' && f.st > 0.5 * statsFor(f.mass, f.cls).recover);
+const canAct = (f) => f.state === 'idle' || (f.state === 'recover' && f.st > 0.5 * fstats(f).recover);
 
 function startSwing(w, f) {
-  const S = statsFor(f.mass, f.cls);
+  const S = fstats(f);
   f.state = 'windup'; f.st = 0; f.swingId++; f.hitSet.clear();
   f.swingDir = -f.swingDir;
   f.swingMult = f.riposte > 0 ? 2.2 : 1;
@@ -342,7 +346,7 @@ function startSwing(w, f) {
 }
 
 function step(w, f, dt) {
-  const S = statsFor(f.mass, f.cls);
+  const S = fstats(f);
   if (!f.alive) return;
   f.rs.time += f.isPlayer ? dt : 0;
   if (f.freeze > 0) { f.freeze -= dt; return; }
@@ -487,7 +491,7 @@ function sweepHits(w, f, S, p0, p1) {
   for (const t of w.fighters) {
     if (t === f || !t.alive || t.state === 'fall' || f.hitSet.has(t.id) || ally(f, t)) continue;
     const dx = t.x - f.x, dy = t.y - f.y, dist = Math.hypot(dx, dy);
-    const tr = statsFor(t.mass, t.cls).r;
+    const tr = fstats(t).r;
     if (dist - tr > S.reach) continue;
     const th = Math.atan2(dy, dx);
     const wdt = Math.asin(Math.min(1, tr / Math.max(dist, 1)));
@@ -518,7 +522,7 @@ function resolveHit(w, a, t, S) {
     w.events.push({ type: 'parry', f: t, by: a, x: (a.x + t.x) / 2, y: (a.y + t.y) / 2 });
     return;
   }
-  const TS = statsFor(t.mass, t.cls);
+  const TS = fstats(t);
   const rip = a.swingMult > 1;
   const close = S.shaft && Math.hypot(t.x - a.x, t.y - a.y) - TS.r - S.r < (S.reach - S.r) * S.zone;
   const sh = close ? S.shaft : 1;
@@ -547,7 +551,10 @@ function kill(w, t, cause, byF) {
   if (!by && t.lastHitBy && w.t - t.lastHitT < 4) by = w.fighters.find((f) => f.id === t.lastHitBy && f.alive) || null;
   if (by && ally(by, t)) by = null;
   t.alive = false; t.deadT = 0; t.state = 'dead'; t.mDeaths++;
-  const S = statsFor(t.mass, t.cls);
+  // Warlord mode: a knockout costs a share of your points
+  let lost = 0;
+  if (w.war && !w.war.over && !t.boss && t.wp > 0) { lost = t.wp * WAR.koCost; t.wp -= lost; }
+  const S = fstats(t);
   if (cause !== 'fall') {
     // drop half the mass as orbs
     let left = Math.floor(t.mass * 0.5);
@@ -565,7 +572,7 @@ function kill(w, t, cause, byF) {
     const gain = Math.floor(10 + t.mass * (cause === 'fall' ? 0.35 : 0.2));
     if (!by.boss) {
       by.mass += gain;
-      by.hp = Math.min(statsFor(by.mass, by.cls).maxHp, by.hp + statsFor(by.mass, by.cls).maxHp * 0.25);
+      by.hp = Math.min(fstats(by).maxHp, by.hp + fstats(by).maxHp * 0.25);
     }
     by.rs.kos++; by.rs.koTimes.push(w.t); by.mKos++;
     if (cause === 'fall') {
@@ -589,7 +596,7 @@ function kill(w, t, cause, byF) {
     if (w.team.score[side] >= w.team.target) { w.team.over = true; w.team.winner = side; w.events.push({ type: 'teamEnd' }); }
   }
   if (t.boss && w.war) { w.war.felled++; w.war.boss = 0; w.war.nextT = WAR.gap; w.events.push({ type: 'warDown', f: t, by, wave: w.war.wave }); }
-  w.events.push({ type: 'ko', f: t, by, cause, x: t.x, y: t.y, mass: t.mass, r: S.r });
+  w.events.push({ type: 'ko', f: t, by, cause, x: t.x, y: t.y, mass: t.mass, r: S.r, lost });
 }
 
 // --- Bot brain ---------------------------------------------------------
@@ -597,7 +604,7 @@ function botThink(w, f, dt) {
   const b = f.brain, sk = f.skill, inp = f.input, rand = w.rand;
   inp.swing = inp.parry = inp.roll = false;
   if (!f.alive) return;
-  const S = statsFor(f.mass, f.cls);
+  const S = fstats(f);
 
   // pending reaction (defence)
   if (b.pend) {
@@ -619,7 +626,7 @@ function botThink(w, f, dt) {
   let threatened = null;
   for (const e of w.fighters) {
     if (e === f || !e.alive || e.state !== 'windup' || ally(e, f)) continue;
-    const ES = statsFor(e.mass, e.cls);
+    const ES = fstats(e);
     const dx = f.x - e.x, dy = f.y - e.y, dist = Math.hypot(dx, dy);
     if (dist - S.r > ES.reach + 30) continue;
     if (Math.abs(angDiff(e.face, Math.atan2(dy, dx))) > 1.5) continue;
@@ -667,7 +674,7 @@ function botThink(w, f, dt) {
     if (dist > range && !(e.lastHitBy === f.id && w.t - e.lastHitT < 2) && !(f.lastHitBy === e.id && w.t - f.lastHitT < 3 && dist < 450)) continue;
     const ratio = e.mass / f.mass;
     let sc = -dist;
-    sc += (1 - e.hp / statsFor(e.mass, e.cls).maxHp) * 200;
+    sc += (1 - e.hp / fstats(e).maxHp) * 200;
     if (b.mood === 'war' && e.boss) sc += 1200;
     else if (ratio > 2.5) sc -= 400 * (1 - sk.aggr);
     if (ratio < 0.15 && dist > S.reach + 60) sc -= 500; // giants don't chase specks across the map
@@ -675,7 +682,7 @@ function botThink(w, f, dt) {
     if (e.id === b.target) sc += 120;
     if (coord && w.team.focus !== false) {
       // focus: pile onto foes a teammate is already hurting, the more wounded the better
-      const hurt = 1 - e.hp / statsFor(e.mass, e.cls).maxHp;
+      const hurt = 1 - e.hp / fstats(e).maxHp;
       const mateHit = e.lastHitBy && w.t - e.lastHitT < 1.5 && w.fighters.some((m) => m.id === e.lastHitBy && ally(m, f));
       if (dist < S.reach + 260) sc += (mateHit ? 140 : 0) + hurt * 160 * sk.aggr; // only foes already close: no chasing
     }
@@ -710,7 +717,7 @@ function botThink(w, f, dt) {
     b.mx = gx; b.my = gy; applyAvoid(w, f, S); return;
   }
   if (tgt) {
-    const TS = statsFor(tgt.mass, tgt.cls);
+    const TS = fstats(tgt);
     const dx = tgt.x - f.x, dy = tgt.y - f.y, dist = Math.hypot(dx, dy) || 1;
     const ang = Math.atan2(dy, dx);
     inp.aim = ang + (rand() - 0.5) * sk.aimErr * 2;
@@ -934,11 +941,11 @@ export function stepWorld(w, dt = DT) {
   const F = w.fighters;
   for (let i = 0; i < F.length; i++) {
     const a = F[i]; if (!a.alive || a.state === 'fall') continue;
-    const ar = statsFor(a.mass, a.cls).r;
+    const ar = fstats(a).r;
     for (let j = i + 1; j < F.length; j++) {
       const c = F[j]; if (!c.alive || c.state === 'fall') continue;
       const dx = c.x - a.x, dy = c.y - a.y;
-      const cr = statsFor(c.mass, c.cls).r, min = ar + cr;
+      const cr = fstats(c).r, min = ar + cr;
       const d2 = dx * dx + dy * dy;
       if (d2 < min * min && d2 > 0.01) {
         const d = Math.sqrt(d2), o = (min - d) / d;
@@ -974,7 +981,7 @@ export function stepWorld(w, dt = DT) {
       const cell = grid.get(gx * 1000 + gy); if (!cell) continue;
       for (const f of cell) {
         if (f.boss) continue;
-        const r = statsFor(f.mass, f.cls).r + 10;
+        const r = fstats(f).r + 10;
         if ((f.x - o.x) ** 2 + (f.y - o.y) ** 2 < r * r) {
           f.mass += o.v; f.rs.orbs++; f.rs.maxMass = Math.max(f.rs.maxMass, f.mass);
           if (f.isPlayer) w.events.push({ type: 'orb', f, v: o.v });
@@ -999,7 +1006,7 @@ export function stepWorld(w, dt = DT) {
       if (!f.isPlayer) { f.deadT += dt; if (f.deadT > 2.5) placeFighter(w, f, START_MASS + Math.floor(Math.pow(w.rand(), 2) * 120)); }
       continue;
     }
-    const S = statsFor(f.mass, f.cls);
+    const S = fstats(f);
     if (f.hp > S.maxHp) f.hp = S.maxHp;
     // slow mass decay for the very large keeps the leaderboard moving
     if (f.mass > 600 && !f.boss) f.mass -= f.mass * 0.0025 * dt;

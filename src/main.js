@@ -1,4 +1,4 @@
-import { createWorld, stepWorld, respawnPlayer, statsFor, leaderboard, DT, TAU, angDiff, DIFFS, LAYOUTS, LAYOUT_IDS, TWISTS, dailySpec, HILL, TEAM, WAR, ally, CLASSES } from './game.js';
+import { createWorld, stepWorld, respawnPlayer, statsFor, fstats, leaderboard, DT, TAU, angDiff, DIFFS, LAYOUTS, LAYOUT_IDS, TWISTS, dailySpec, HILL, TEAM, WAR, ally, CLASSES } from './game.js';
 const MATCH_MODES = ['koth', 'team', 'war'];
 const roman = (n) => ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'][n - 1] || String(n);
 import { render, drawMinimap, fx, spawnParts, floatText, updateFx, cam, drawFighterPublic } from './render.js';
@@ -195,13 +195,13 @@ bindBtn('tParry', (d) => { if (d) pressParry = true; });
 bindBtn('tRoll', (d) => { if (d) pressRoll = true; });
 
 function touchAim(p, mx, my) {
-  const S = statsFor(p.mass, p.cls);
+  const S = fstats(p);
   const moving = Math.hypot(mx, my) > 0.2;
   const md = moving ? Math.atan2(my, mx) : p.face;
   let best = null, bs = 1e9;
   for (const f of world.fighters) {
     if (f === p || !f.alive || f.state === 'fall' || ally(f, p)) continue;
-    const d = Math.hypot(f.x - p.x, f.y - p.y) - statsFor(f.mass, f.cls).r;
+    const d = Math.hypot(f.x - p.x, f.y - p.y) - fstats(f).r;
     if (d > S.reach + 140) continue;
     const a = Math.atan2(f.y - p.y, f.x - p.x);
     const sc = d + Math.abs(angDiff(md, a)) * 60 + (f.state === 'windup' ? -30 : 0);
@@ -339,7 +339,7 @@ function renderArmory() {
 function drawPreview() {
   const c = $('preview').getContext('2d');
   const f = { x: 0, y: 0, mass: 120, alive: true, state: 'idle', st: 0, face: -0.5, swingDir: 1, weapon: save.weapon, outfit: save.outfit, cls: save.cls, name: '', grace: 0, riposte: 0, isPlayer: true, hp: 1, sweep: 0 };
-  const z = 200 / (statsFor(f.mass, f.cls).reach * 2.4);
+  const z = 200 / (fstats(f).reach * 2.4);
   c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, 200, 200);
   c.fillStyle = '#2a2530'; c.beginPath(); c.arc(100, 100, 98, 0, TAU); c.fill();
   c.setTransform(z, 0, 0, z, 100, 100);
@@ -520,9 +520,9 @@ function handleEvents() {
           fx.shake = Math.max(fx.shake, e.f === p ? 14 : e.rip ? 12 : 7);
           if (e.f === p) fx.flash = 1;
         }
-        if (e.armored && v > 0.1) floatText(e.f.x, e.f.y - statsFor(e.f.mass, e.f.cls).r - 30, 'ARMOR', '#9fb4c8', 13);
+        if (e.armored && v > 0.1) floatText(e.f.x, e.f.y - fstats(e.f).r - 30, 'ARMOR', '#9fb4c8', 13);
         if (e.f.boss && e.by === p) world.myWarDmg = (world.myWarDmg || 0) + e.amt;
-        if (e.shaft && e.by === p) floatText(e.f.x, e.f.y - statsFor(e.f.mass, e.f.cls).r - 30, 'SHAFT — step back to the tip', '#e0cfa8', 16);
+        if (e.shaft && e.by === p) floatText(e.f.x, e.f.y - fstats(e.f).r - 30, 'SHAFT — step back to the tip', '#e0cfa8', 16);
         break;
       }
       case 'parry': {
@@ -555,22 +555,23 @@ function handleEvents() {
         if (e.cause !== 'fall') { spawnParts(e.x, e.y, 30, '#ffcf40', 420, 0.7, 4); sfx('ko', e.f === p || e.by === p ? 1 : v * 0.5); }
         if (e.by === p) {
           const gain = Math.floor(10 + e.mass * (e.cause === 'fall' ? 0.35 : 0.2));
-          floatText(p.x, p.y - statsFor(p.mass, p.cls).r - 40, `KO +${gain}`, '#ffd45a', 26, 1.3);
+          floatText(p.x, p.y - fstats(p).r - 40, `KO +${gain}`, '#ffd45a', 26, 1.3);
           fx.shake = Math.max(fx.shake, 10);
         }
         if (e.f === p) {
+          if (e.lost >= 0.5) floatText(e.x, e.y - e.r - 30, `-${Math.round(e.lost)} pts`, '#ff6b6b', 24, 1.6);
           if (inMatch()) {
             endLife(e, 'koth');
             respawnT = 3; spectate = e.by && e.by.alive ? e.by : null;
             const how = e.by ? (e.cause === 'fall' ? `Ring-out by ${e.by.name}` : `By ${e.by.name}`) : e.cause === 'fall' ? 'You fell' : 'Knocked out';
-            $('banner').innerHTML = `${how}<small id="bannerT"></small>`; $('banner').classList.remove('hidden');
+            $('banner').innerHTML = `${how}${world.war && e.lost >= 0.5 ? ` · −${Math.round(e.lost)} pts` : ''}<small id="bannerT"></small>`; $('banner').classList.remove('hidden');
           } else endLife(e);
         }
         break;
       }
       case 'hillWarn': toast('⛰ The hill moves soon: follow the dashed ring'); break;
       case 'hillMove': sfx('crack', 0.6); break;
-      case 'king': if (e.f === p) { sfx('ach', 0.6); floatText(p.x, p.y - statsFor(p.mass, p.cls).r - 40, 'KING! ×3', '#5bd4ff', 24, 1.2); } break;
+      case 'king': if (e.f === p) { sfx('ach', 0.6); floatText(p.x, p.y - fstats(p).r - 40, 'KING! ×3', '#5bd4ff', 24, 1.2); } break;
       case 'hillEnd': finishMatch(); break;
       case 'teamEnd': finishTeam(); break;
       case 'warWarn': toast(`⚔ Warlord ${roman(e.wave)} rises in 3 seconds`); sfx('crack', 0.5); break;
@@ -580,7 +581,7 @@ function handleEvents() {
         break;
       }
       case 'warDown': {
-        if (e.by === p) { world.myFells = (world.myFells || 0) + 1; floatText(p.x, p.y - statsFor(p.mass, p.cls).r - 70, `WARLORD FELLED +${WAR.fell}`, '#ff8a66', 26, 1.6); sfx('ach', 0.8); }
+        if (e.by === p) { world.myFells = (world.myFells || 0) + 1; floatText(p.x, p.y - fstats(p).r - 70, `WARLORD FELLED +${WAR.fell}`, '#ff8a66', 26, 1.6); sfx('ach', 0.8); }
         toast(e.by ? `⚔ ${e.by === p ? 'You' : e.by.name} felled ${e.f.name}` : `⚔ ${e.f.name} fell`);
         break;
       }
@@ -624,11 +625,11 @@ function updateHud(dt) {
   if (WR) {
     const k = world.war, left = Math.max(0, WAR.dur - world.t);
     const b = k.boss ? world.fighters.find((f) => f.id === k.boss) : null;
-    const st = k.over ? 'Match over' : b ? `${esc(b.name)} <b>${Math.max(1, Math.ceil(b.hp / statsFor(b.mass, b.cls).maxHp * 100))}%</b>` : `Next Warlord in ${Math.max(0, Math.ceil(k.nextT))}s`;
+    const st = k.over ? 'Match over' : b ? `${esc(b.name)} <b>${Math.max(1, Math.ceil(b.hp / fstats(b).maxHp * 100))}%</b>` : `Next Warlord in ${Math.max(0, Math.ceil(k.nextT))}s`;
     $('tag').innerHTML = `⚔ <b>${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}</b> · ${Math.floor(p.wp)} pts · ${st}`;
   }
   $('board').innerHTML = html;
-  const S = statsFor(p.mass, p.cls);
+  const S = fstats(p);
   $('hpfill').style.width = Math.max(0, p.hp / S.maxHp * 100) + '%';
   const mx = Math.round(S.maxHp);
   $('hptext').textContent = `${Math.min(mx, Math.max(0, Math.ceil(p.hp)))} / ${mx}`;
@@ -669,7 +670,7 @@ function frame(now) {
     updateFx(dt);
     if (mode === 'play' && inMatch() && world.player && !world.player.alive && respawnT > 0) {
       respawnT -= dt;
-      const bt = $('bannerT'); if (bt) bt.textContent = `Back in ${Math.max(1, Math.ceil(respawnT))}… your points are kept`;
+      const bt = $('bannerT'); if (bt) bt.textContent = `Back in ${Math.max(1, Math.ceil(respawnT))}… ${world.war ? 'a knockout costs 15% of your points' : 'your points are kept'}`;
       if (respawnT <= 0) { respawnPlayer(world); $('banner').classList.add('hidden'); spectate = null; cam.x = world.player.x; cam.y = world.player.y; }
     }
     if (mode === 'play') {
