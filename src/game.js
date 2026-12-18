@@ -44,7 +44,7 @@ export const START_MASS = 10;
 // Blade: wide sweep. Spear: a narrow thrust with much longer reach, a touch slower and lighter.
 export const CLASSES = {
   blade: { name: 'Blade', desc: 'Wide sweeping swing. Hits everything in front of you.', reach: 1, arc: ARC, dmg: 1, windup: 1, recover: 1, kb: 1 },
-  spear: { name: 'Spear', desc: 'Narrow thrust with long reach. Up close only the shaft lands (60%): keep foes at the tip.', reach: 1.35, arc: 0.95, dmg: 0.92, windup: 1.1, recover: 1.15, kb: 1, shaft: 0.6, zone: 0.3 },
+  spear: { name: 'Spear', desc: 'Narrow thrust with long reach. Up close only the shaft lands (70%): keep foes at the tip.', reach: 1.35, arc: 0.95, dmg: 0.97, windup: 1.1, recover: 1.15, kb: 1, shaft: 0.7, zone: 0.3 },
 };
 export const CLASS_IDS = Object.keys(CLASSES);
 // Share of bots that carry a spear. Drawn from its own RNG so arenas and bot sizes stay the same per seed.
@@ -235,13 +235,14 @@ function pickHill(w, prev, first) {
 
 function safeSpot(w, avoid) {
   const rand = w.rand;
-  let best = null, bestScore = -1;
+  let best = null, bestScore = -1e9;
   for (let k = 0; k < 14; k++) {
     const a = rand() * TAU, d = Math.sqrt(rand()) * (ARENA_R - BAND - 200);
     const x = Math.cos(a) * d, y = Math.sin(a) * d;
     let score = 9999;
-    for (const f of w.fighters) if (f.alive) score = Math.min(score, Math.hypot(f.x - x, f.y - y) * (f.isPlayer && avoid ? 0.6 : 1));
-    if (blocked(w, x, y, 60)) score = -1;
+    // distance to each foe's reach, not its centre, so giants count as nearer
+    for (const f of w.fighters) if (f.alive) score = Math.min(score, (Math.hypot(f.x - x, f.y - y) - statsFor(f.mass, f.cls).reach) * (f.isPlayer && avoid ? 0.6 : 1));
+    if (blocked(w, x, y, 60)) score = -1e8;
     if (score > bestScore) { bestScore = score; best = { x, y }; }
   }
   return best;

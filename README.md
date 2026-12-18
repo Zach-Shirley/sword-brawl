@@ -6,7 +6,7 @@ A melee arena .io game for the browser. Wind up, swing, parry and dodge-roll aga
 
 **Arenas:** Classic (open ring), Hollow (a central pit to fall into), Pillars (solid pillars; a hard knock into one is a wall-slam), Moat (an island ringed by a chasm, crossed by four narrow bridges) and Gale Peak (telegraphed gusts push everyone one way, small fighters hardest; hits carried downwind fly farther).
 
-**Blade or Spear:** pick a fighting class on the menu. The blade sweeps a wide arc. The spear thrusts in a narrow line with 35% more weapon reach, a slightly slower wind-up, and 60% damage when a foe is right up against you (the shaft). About 30% of bots carry spears. Weapon skins in the Armory are looks only.
+**Blade or Spear:** pick a fighting class on the menu. The blade sweeps a wide arc. The spear thrusts in a narrow line with 35% more weapon reach, a slightly slower wind-up, and 70% damage when a foe is right up against you (the shaft). About 30% of bots carry spears. Weapon skins in the Armory are looks only.
 
 **King of the Hill:** a 3-minute match. Stand in the gold circle to score, 3 points a second alone and 1 when it's shared. The hill moves every 36 seconds, and a dashed ring shows where it goes next. You respawn after a knockout and keep your points.
 
